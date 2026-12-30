@@ -63,6 +63,7 @@ public sealed class MainWindow : FluentWindow
     private readonly ComboBox _modelCombo = new();
     private readonly NumberBox _cacheBox = new();
     private readonly ToggleSwitch _startWithSystemToggle = new();
+    private readonly ToggleSwitch _autoStartServicesToggle = new();
     private readonly ToggleSwitch _autoUpdateToggle = new();
     private readonly Button _checkUpdateButton = new();
     private readonly TextBlock _footerText = new();
@@ -111,7 +112,11 @@ public sealed class MainWindow : FluentWindow
             ResetFooterText();
         };
         _autoUpdateTimer.Tick += OnAutoUpdateTimerTick;
-        Loaded += (_, _) => ScheduleAutoUpdate(TimeSpan.FromSeconds(3));
+        Loaded += (_, _) =>
+        {
+            AutoStartServicesOnLaunch();
+            ScheduleAutoUpdate(TimeSpan.FromSeconds(3));
+        };
     }
 
     private void BuildUi()
@@ -239,7 +244,9 @@ public sealed class MainWindow : FluentWindow
 
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -252,12 +259,20 @@ public sealed class MainWindow : FluentWindow
         Grid.SetColumn(_startWithSystemToggle, 0);
         row.Children.Add(_startWithSystemToggle);
 
+        _autoStartServicesToggle.Content = Localization.T("auto_start_services");
+        _autoStartServicesToggle.ToolTip = Localization.T("auto_start_services_tooltip");
+        _autoStartServicesToggle.VerticalAlignment = VerticalAlignment.Center;
+        _autoStartServicesToggle.Checked += (_, _) => OnGeneralOptionChanged();
+        _autoStartServicesToggle.Unchecked += (_, _) => OnGeneralOptionChanged();
+        Grid.SetColumn(_autoStartServicesToggle, 2);
+        row.Children.Add(_autoStartServicesToggle);
+
         _autoUpdateToggle.Content = Localization.T("auto_update");
         _autoUpdateToggle.ToolTip = Localization.T("auto_update_tooltip");
         _autoUpdateToggle.VerticalAlignment = VerticalAlignment.Center;
         _autoUpdateToggle.Checked += (_, _) => OnGeneralOptionChanged();
         _autoUpdateToggle.Unchecked += (_, _) => OnGeneralOptionChanged();
-        Grid.SetColumn(_autoUpdateToggle, 2);
+        Grid.SetColumn(_autoUpdateToggle, 4);
         row.Children.Add(_autoUpdateToggle);
 
         _checkUpdateButton.Content = Localization.T("check_update");
@@ -266,7 +281,7 @@ public sealed class MainWindow : FluentWindow
         _checkUpdateButton.HorizontalAlignment = HorizontalAlignment.Right;
         _checkUpdateButton.ToolTip = Localization.T("check_update_tooltip");
         _checkUpdateButton.Click += async (_, _) => await CheckForUpdatesAsync(manual: true);
-        Grid.SetColumn(_checkUpdateButton, 4);
+        Grid.SetColumn(_checkUpdateButton, 6);
         row.Children.Add(_checkUpdateButton);
         panel.Children.Add(row);
 
@@ -289,32 +304,21 @@ public sealed class MainWindow : FluentWindow
         _footerText.Margin = new Thickness(2, 0, 12, 0);
         Grid.SetColumn(_footerText, 0);
 
-        var cancelButton = new Button
-        {
-            Content = Localization.T("cancel"),
-            MinHeight = 34,
-            MinWidth = 88,
-            Margin = new Thickness(0, 0, 10, 0)
-        };
-        cancelButton.Click += (_, _) => CancelChanges();
-        Grid.SetColumn(cancelButton, 1);
-
         var saveButton = new Button
         {
             Content = Localization.T("save_settings"),
             MinHeight = 34,
             MinWidth = 112,
+            HorizontalAlignment = HorizontalAlignment.Right,
             Appearance = ControlAppearance.Primary
         };
         saveButton.Click += (_, _) => SaveChanges();
-        Grid.SetColumn(saveButton, 2);
+        Grid.SetColumn(saveButton, 1);
 
         var bar = new Grid { Margin = new Thickness(0, 0, 0, 2) };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.Children.Add(_footerText);
-        bar.Children.Add(cancelButton);
         bar.Children.Add(saveButton);
         ResetFooterText();
         return bar;
@@ -487,6 +491,7 @@ public sealed class MainWindow : FluentWindow
             SelectOption(_modelCombo, OcrEngineService.NormalizeOcrModelSize(_settings.OcrModelSize));
             _cacheBox.Value = OcrEngineService.NormalizeOcrModelCacheMinutes(_settings.OcrModelCacheMinutes);
             _startWithSystemToggle.IsChecked = _settings.StartWithSystem;
+            _autoStartServicesToggle.IsChecked = _settings.AutoStartServices;
             _autoUpdateToggle.IsChecked = _settings.AutoUpdate;
             LoadServiceWidget(_openAi, "/v1/chat/completions");
             LoadServiceWidget(_mcp, "/mcp");
@@ -646,6 +651,7 @@ public sealed class MainWindow : FluentWindow
         if (_loading)
             return;
         _settings.StartWithSystem = _startWithSystemToggle.IsChecked == true;
+        _settings.AutoStartServices = _autoStartServicesToggle.IsChecked == true;
         _settings.AutoUpdate = _autoUpdateToggle.IsChecked == true;
     }
 
@@ -733,6 +739,7 @@ public sealed class MainWindow : FluentWindow
         target.OcrModelSize = source.OcrModelSize;
         target.OcrModelCacheMinutes = source.OcrModelCacheMinutes;
         target.StartWithSystem = source.StartWithSystem;
+        target.AutoStartServices = source.AutoStartServices;
         target.AutoUpdate = source.AutoUpdate;
         CopyEndpoint(source.OpenAi, target.OpenAi);
         CopyEndpoint(source.Mcp, target.Mcp);
@@ -803,17 +810,14 @@ public sealed class MainWindow : FluentWindow
         }
     }
 
-    private void CancelChanges()
+    private void AutoStartServicesOnLaunch()
     {
-        if (HasRunningService)
-        {
-            _openAi.Service.Stop();
-            _mcp.Service.Stop();
-        }
-        CopySettings(_savedSettings, _settings);
-        OcrEngineService.ApplySettings(_settings);
-        LoadSettingsIntoUi();
-        Hide();
+        if (!_settings.AutoStartServices)
+            return;
+        if (!_openAi.Service.IsRunning)
+            ToggleService(_openAi, "/v1/chat/completions");
+        if (!_mcp.Service.IsRunning)
+            ToggleService(_mcp, "/mcp");
     }
 
     private void ScheduleAutoUpdate(TimeSpan delay)

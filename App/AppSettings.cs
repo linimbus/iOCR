@@ -13,6 +13,7 @@ public sealed class AppSettings
     public string OcrModelSize { get; set; } = OcrEngineService.OcrModelSmall;
     public int OcrModelCacheMinutes { get; set; } = OcrEngineService.DefaultOcrModelCacheMinutes;
     public bool StartWithSystem { get; set; }
+    public bool AutoStartServices { get; set; } = true;
     public bool AutoUpdate { get; set; } = true;
     public ServiceEndpointSettings OpenAi { get; set; } = new()
     {
@@ -32,6 +33,7 @@ public sealed class AppSettings
         OcrModelSize = OcrModelSize,
         OcrModelCacheMinutes = OcrModelCacheMinutes,
         StartWithSystem = StartWithSystem,
+        AutoStartServices = AutoStartServices,
         AutoUpdate = AutoUpdate,
         OpenAi = new ServiceEndpointSettings
         {

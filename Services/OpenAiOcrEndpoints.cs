@@ -30,7 +30,7 @@ internal static class OpenAiOcrEndpoints
                 ["status"] = "ok",
                 ["service"] = serviceName,
                 ["name"] = "iOCR",
-                ["version"] = typeof(OpenAiOcrEndpoints).Assembly.GetName().Version?.ToString(3) ?? "1.0.0"
+                ["version"] = typeof(OpenAiOcrEndpoints).Assembly.GetName().Version?.ToString(3) ?? "1.0.1"
             });
         }
 
