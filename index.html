@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7fb">
+  <meta name="description" content="iOCR is a local OCR service with OpenAI-compatible and MCP APIs, powered by RapidOCR.">
+  <link rel="icon" type="image/svg+xml" href="Assets/app.svg">
+  <title>iOCR — Local OCR, ready for your workflow</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #627087;
+      --blue: #4263eb;
+      --blue-dark: #304fc9;
+      --line: #e4e9f2;
+      --surface: #fff;
+      --canvas: #f6f7fb;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse at 82% 4%, rgba(114, 139, 255, .16), transparent 34rem),
+        var(--canvas);
+      font: 16px/1.6 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    a { color: inherit; }
+
+    .wrap {
+      width: min(1080px, calc(100% - 40px));
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 22px 0;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      color: var(--ink);
+      font-size: 19px;
+      font-weight: 750;
+      letter-spacing: -.04em;
+      text-decoration: none;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 36px;
+      height: 36px;
+      place-items: center;
+      border-radius: 12px;
+      color: white;
+      background: linear-gradient(145deg, #617bff, #354fce);
+      box-shadow: 0 6px 16px rgba(66, 99, 235, .24);
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    .language {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 8px 13px;
+      color: #3d4b62;
+      background: rgba(255,255,255,.82);
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr);
+      align-items: center;
+      gap: 55px;
+      padding: 75px 0 82px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--blue);
+      font-size: 13px;
+      font-weight: 750;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #35b87a;
+      content: "";
+    }
+
+    h1 {
+      max-width: 670px;
+      margin: 17px 0 18px;
+      font-size: clamp(42px, 6vw, 66px);
+      line-height: 1.08;
+      letter-spacing: -.055em;
+    }
+
+    .intro {
+      max-width: 590px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 18px;
+      line-height: 1.75;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-top: 29px;
+    }
+
+    .button {
+      display: inline-flex;
+      min-height: 48px;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      border: 1px solid transparent;
+      border-radius: 12px;
+      padding: 0 18px;
+      font-weight: 700;
+      text-decoration: none;
+      transition: transform .16s ease, background .16s ease, box-shadow .16s ease;
+    }
+
+    .button:hover { transform: translateY(-1px); }
+
+    .button-primary {
+      color: white;
+      background: var(--blue);
+      box-shadow: 0 8px 18px rgba(66, 99, 235, .2);
+    }
+
+    .button-primary:hover { background: var(--blue-dark); }
+
+    .button-secondary {
+      border-color: var(--line);
+      color: #3d4b62;
+      background: var(--surface);
+    }
+
+    .release-note {
+      min-height: 22px;
+      margin: 10px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .preview {
+      position: relative;
+      overflow: hidden;
+      min-height: 320px;
+      border: 1px solid rgba(255,255,255,.8);
+      border-radius: 24px;
+      padding: 27px;
+      background: linear-gradient(145deg, #263b7a, #17264f 68%, #223d86);
+      box-shadow: 0 24px 60px rgba(28, 47, 105, .2);
+    }
+
+    .preview::before, .preview::after {
+      position: absolute;
+      border: 1px solid rgba(255,255,255,.13);
+      border-radius: 50%;
+      content: "";
+    }
+
+    .preview::before { width: 280px; height: 280px; right: -100px; top: -115px; }
+    .preview::after { width: 200px; height: 200px; right: -62px; top: -75px; }
+
+    .preview-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: rgba(255,255,255,.68);
+      font-size: 12px;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+    }
+
+    .status { display: inline-flex; align-items: center; gap: 7px; }
+    .status::before { width: 7px; height: 7px; border-radius: 50%; background: #55dda0; content: ""; }
+
+    .scan-card {
+      position: relative;
+      z-index: 1;
+      margin-top: 39px;
+      border: 1px solid rgba(255,255,255,.13);
+      border-radius: 15px;
+      padding: 18px 19px;
+      color: white;
+      background: rgba(255,255,255,.09);
+      backdrop-filter: blur(8px);
+    }
+
+    .scan-label { color: #9eafff; font-size: 12px; font-weight: 700; }
+    .scan-title { margin: 5px 0 16px; font-size: 19px; font-weight: 700; }
+    .scan-line { height: 7px; margin: 9px 0; border-radius: 8px; background: rgba(255,255,255,.25); }
+    .scan-line:nth-of-type(3) { width: 85%; }
+    .scan-line:nth-of-type(4) { width: 66%; }
+
+    .api-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+
+    .api-tag {
+      border: 1px solid rgba(255,255,255,.18);
+      border-radius: 8px;
+      padding: 5px 9px;
+      color: #e3e9ff;
+      background: rgba(255,255,255,.08);
+      font-size: 11px;
+    }
+
+    .section { padding: 25px 0 70px; }
+
+    .section-heading { max-width: 600px; margin-bottom: 25px; }
+    h2 { margin: 0 0 8px; font-size: 29px; letter-spacing: -.035em; }
+    .section-heading p { margin: 0; color: var(--muted); }
+
+    .features {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .feature {
+      min-height: 172px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 21px;
+      background: rgba(255,255,255,.8);
+    }
+
+    .feature-icon {
+      display: grid;
+      width: 36px;
+      height: 36px;
+      place-items: center;
+      border-radius: 11px;
+      color: #4263eb;
+      background: #edf0ff;
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .feature h3 { margin: 13px 0 5px; font-size: 16px; }
+    .feature p { margin: 0; color: var(--muted); font-size: 14px; }
+
+    .bottom-cta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 25px;
+      border: 1px solid #dfe5ff;
+      border-radius: 18px;
+      padding: 25px 28px;
+      background: linear-gradient(110deg, #edf0ff, #f8f9ff);
+    }
+
+    .bottom-cta h2 { font-size: 22px; }
+    .bottom-cta p { margin: 3px 0 0; color: var(--muted); font-size: 14px; }
+    footer { padding: 0 0 30px; color: #8390a3; text-align: center; font-size: 13px; }
+    footer a { text-decoration: none; }
+    footer a:hover { color: var(--blue); }
+
+    @media (max-width: 760px) {
+      .hero { grid-template-columns: 1fr; gap: 35px; padding: 48px 0 58px; }
+      .preview { min-height: 290px; }
+      .features { grid-template-columns: 1fr; }
+      .feature { min-height: 0; }
+      .bottom-cta { align-items: flex-start; flex-direction: column; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="#" aria-label="iOCR">
+        <span class="brand-mark" aria-hidden="true">iO</span>
+        <span>iOCR</span>
+      </a>
+      <button class="language" id="language-toggle" type="button" aria-label="Switch language">English</button>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-title">
+        <div>
+          <div class="eyebrow" data-en="Local OCR service" data-zh="本地 OCR 服务">本地 OCR 服务</div>
+          <h1 id="hero-title" data-en="OCR that fits your workflow." data-zh="让 OCR 融入你的工作流。">让 OCR 融入你的工作流。</h1>
+          <p class="intro" data-en="A lightweight Windows OCR service powered by RapidOCR. Run it locally and connect your tools through familiar OpenAI-compatible or MCP APIs." data-zh="基于 RapidOCR 的轻量 Windows OCR 服务。本地运行，通过熟悉的 OpenAI 兼容 API 或 MCP 接入你的工具。">基于 RapidOCR 的轻量 Windows OCR 服务。本地运行，通过熟悉的 OpenAI 兼容 API 或 MCP 接入你的工具。</p>
+          <div class="actions">
+            <a class="button button-primary" id="download-x64" href="https://github.com/linimbus/iOCR/releases/latest" target="_blank" rel="noopener noreferrer">
+              <span aria-hidden="true">↓</span><span data-en="Download for Windows" data-zh="下载 Windows 版">下载 Windows 版</span>
+            </a>
+            <a class="button button-secondary" href="https://github.com/linimbus/iOCR" target="_blank" rel="noopener noreferrer">
+              <span data-en="View on GitHub" data-zh="查看 GitHub">查看 GitHub</span><span aria-hidden="true">↗</span>
+            </a>
+          </div>
+          <p class="release-note" id="release-note" role="status" aria-live="polite" data-en="Finding the latest release…" data-zh="正在获取最新发布…">正在获取最新发布…</p>
+        </div>
+
+        <div class="preview" aria-hidden="true">
+          <div class="preview-top">
+            <span>iOCR / OCR ENGINE</span>
+            <span class="status" data-en="Running locally" data-zh="本地运行中">本地运行中</span>
+          </div>
+          <div class="scan-card">
+            <div class="scan-label" data-en="IMAGE RECOGNITION" data-zh="图片文字识别">图片文字识别</div>
+            <div class="scan-title" data-en="Text, ready to use." data-zh="识别结果，即刻可用。">识别结果，即刻可用。</div>
+            <div class="scan-line"></div>
+            <div class="scan-line"></div>
+            <div class="scan-line"></div>
+            <div class="api-tags">
+              <span class="api-tag">OpenAI API</span>
+              <span class="api-tag">MCP</span>
+              <span class="api-tag">RapidOCR</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="features-title">
+        <div class="section-heading">
+          <h2 id="features-title" data-en="Simple to run. Easy to connect." data-zh="运行简单，连接灵活。">运行简单，连接灵活。</h2>
+          <p data-en="Everything you need to bring local OCR into your apps and AI workflows." data-zh="将本地 OCR 接入应用与 AI 工作流，所需功能一应俱全。">将本地 OCR 接入应用与 AI 工作流，所需功能一应俱全。</p>
+        </div>
+        <div class="features">
+          <article class="feature">
+            <div class="feature-icon" aria-hidden="true">◎</div>
+            <h3 data-en="Two ready-to-use APIs" data-zh="两种即开即用的 API">两种即开即用的 API</h3>
+            <p data-en="Serve OpenAI-compatible image requests and MCP tools from your own machine." data-zh="在本机提供 OpenAI 兼容图片接口和 MCP 工具服务。">在本机提供 OpenAI 兼容图片接口和 MCP 工具服务。</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon" aria-hidden="true">▧</div>
+            <h3 data-en="Local and private" data-zh="本地运行，数据自控">本地运行，数据自控</h3>
+            <p data-en="Images are processed on your Windows device, with configurable endpoints and API keys." data-zh="图片在 Windows 设备本地处理，并可自定义服务地址与 API Key。">图片在 Windows 设备本地处理，并可自定义服务地址与 API Key。</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon" aria-hidden="true">✦</div>
+            <h3 data-en="Flexible OCR models" data-zh="灵活选择 OCR 模型">灵活选择 OCR 模型</h3>
+            <p data-en="Choose a more accurate or lightweight RapidOCR model, with GPU acceleration when available." data-zh="可选更高精度或更轻量的 RapidOCR 模型，并在可用时使用 GPU 加速。">可选更高精度或更轻量的 RapidOCR 模型，并在可用时使用 GPU 加速。</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section" aria-label="Download">
+        <div class="bottom-cta">
+          <div>
+            <h2 data-en="Ready to try iOCR?" data-zh="准备好试试 iOCR 了吗？">准备好试试 iOCR 了吗？</h2>
+            <p data-en="Get the latest Windows build from the official GitHub release." data-zh="从 GitHub 官方发布页获取最新 Windows 程序。">从 GitHub 官方发布页获取最新 Windows 程序。</p>
+          </div>
+          <a class="button button-primary" id="download-bottom" href="https://github.com/linimbus/iOCR/releases/latest" target="_blank" rel="noopener noreferrer">
+            <span aria-hidden="true">↓</span><span data-en="Download latest" data-zh="下载最新版">下载最新版</span>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>© iOCR</span>
+      <span aria-hidden="true"> · </span>
+      <a href="https://github.com/linimbus/iOCR" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const translations = {
+        en: {
+          toggle: "中文",
+          loading: "Finding the latest release…",
+          ready: "Latest Windows download is ready.",
+          unavailable: "Could not load the download link. Open the latest release page instead."
+        },
+        zh: {
+          toggle: "English",
+          loading: "正在获取最新发布…",
+          ready: "最新版 Windows 下载已就绪。",
+          unavailable: "暂时无法获取下载链接，请前往最新发布页查看。"
+        }
+      };
+      let language = "zh";
+      const toggle = document.getElementById("language-toggle");
+      const note = document.getElementById("release-note");
+
+      function setLanguage(nextLanguage) {
+        language = nextLanguage;
+        document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
+        document.querySelectorAll("[data-en][data-zh]").forEach((element) => {
+          element.textContent = element.dataset[language];
+        });
+        toggle.textContent = translations[language].toggle;
+        toggle.setAttribute("aria-label", language === "zh" ? "Switch language to English" : "切换为中文");
+        note.textContent = translations[language][note.dataset.state || "loading"];
+      }
+
+      toggle.addEventListener("click", () => setLanguage(language === "zh" ? "en" : "zh"));
+
+      fetch("https://api.github.com/repos/linimbus/iOCR/releases/latest", {
+        headers: { Accept: "application/vnd.github+json" }
+      })
+        .then((response) => {
+          if (!response.ok) throw new Error(`GitHub release request failed: ${response.status}`);
+          return response.json();
+        })
+        .then((release) => {
+          const asset = release.assets.find((item) => /^iOCR-v.+-win-x64\.zip$/i.test(item.name));
+          if (!asset || !asset.browser_download_url) throw new Error("Latest release has no Windows x64 package.");
+          document.getElementById("download-x64").href = asset.browser_download_url;
+          document.getElementById("download-bottom").href = asset.browser_download_url;
+          note.dataset.state = "ready";
+          note.textContent = translations[language].ready;
+        })
+        .catch((error) => {
+          console.error("Unable to resolve the latest iOCR download.", error);
+          note.dataset.state = "unavailable";
+          note.textContent = translations[language].unavailable;
+        });
+    })();
+  </script>
+</body>
+</html>
