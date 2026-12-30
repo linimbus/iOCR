@@ -26,10 +26,19 @@ internal static class Program
 
         var settings = SettingsStore.Load();
         OcrEngineService.ApplySettings(settings);
+        try
+        {
+            StartupService.Apply(settings.StartWithSystem);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("failed to apply startup registration: " + ex.Message);
+        }
 
         var app = new System.Windows.Application
         {
-            ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose
+            // The app lives in the tray after the settings window is hidden.
+            ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown
         };
         app.Resources.MergedDictionaries.Add(new ThemesDictionary
         {
@@ -49,6 +58,13 @@ internal static class Program
 
         var window = new MainWindow(settings);
         app.MainWindow = window;
+        var tray = new TrayIconController(app, window);
+        app.Exit += (_, _) => tray.Dispose();
+        app.SessionEnding += (_, _) =>
+        {
+            tray.Dispose();
+            window.StopServicesForExit();
+        };
         app.Run(window);
         AppLog.Info("iOCR stopped");
     }

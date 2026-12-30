@@ -14,6 +14,7 @@ internal sealed class OcrHttpService : IDisposable
 {
     private readonly object _gate = new();
     private SimpleHttpServer? _server;
+    private string _apiKey = string.Empty;
 
     public OcrHttpService(OcrServiceKind kind)
     {
@@ -36,19 +37,21 @@ internal sealed class OcrHttpService : IDisposable
         get { lock (_gate) return _server?.Port ?? 0; }
     }
 
-    public void Start(string bindAddress, int port)
+    public void Start(string bindAddress, int port, string apiKey)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(port, 65535);
+        ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
         IPAddress address = BindAddressService.Parse(bindAddress);
         lock (_gate)
         {
             if (_server != null)
                 throw new InvalidOperationException("Service is already running.");
+            _apiKey = apiKey.Trim();
             var server = new SimpleHttpServer(address, port, HandleAsync);
             _server = server;
         }
-        AppLog.Info($"{ServiceName} service started on {BindAddressService.FormatHost(bindAddress)}:{port}");
+        AppLog.Info($"{ServiceName} service started on {BindAddressService.FormatHost(bindAddress)}:{port} (API key required)");
     }
 
     public void Stop()
@@ -67,8 +70,8 @@ internal sealed class OcrHttpService : IDisposable
 
     private Task<HttpResponseData> HandleAsync(HttpRequestData request, CancellationToken cancellationToken) =>
         Kind == OcrServiceKind.OpenAi
-            ? OpenAiOcrEndpoints.HandleAsync(request, ServiceName, cancellationToken)
-            : McpOcrEndpoints.HandleAsync(request, ServiceName, cancellationToken);
+            ? OpenAiOcrEndpoints.HandleAsync(request, ServiceName, _apiKey, cancellationToken)
+            : McpOcrEndpoints.HandleAsync(request, ServiceName, _apiKey, cancellationToken);
 
     public void Dispose() => Stop();
 }

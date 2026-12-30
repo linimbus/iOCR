@@ -17,16 +17,14 @@ public static class SettingsStore
 
     public static AppSettings Load()
     {
+        AppSettings? loaded = null;
         try
         {
             if (File.Exists(FilePath))
             {
-                var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath));
-                if (settings != null)
-                {
-                    Normalize(settings);
-                    return settings;
-                }
+                loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath));
+                if (loaded != null)
+                    Normalize(loaded);
             }
         }
         catch (Exception ex)
@@ -34,8 +32,30 @@ public static class SettingsStore
             AppLog.Warn("failed to load settings: " + ex.Message);
         }
 
+        if (loaded != null)
+        {
+            try
+            {
+                // Persist upgraded settings (for example auto-generated API keys from older files).
+                Save(loaded);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("failed to save upgraded settings: " + ex.Message);
+            }
+            return loaded;
+        }
+
         var defaults = new AppSettings();
         Normalize(defaults);
+        try
+        {
+            Save(defaults);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("failed to save default settings: " + ex.Message);
+        }
         return defaults;
     }
 
@@ -63,5 +83,7 @@ public static class SettingsStore
         endpoint.BindAddress = string.IsNullOrWhiteSpace(address) ? defaultAddress : address;
         if (endpoint.Port is < 1 or > 65535)
             endpoint.Port = defaultPort;
+        string apiKey = (endpoint.ApiKey ?? string.Empty).Trim();
+        endpoint.ApiKey = apiKey.Length == 0 ? ApiKeyGenerator.Generate() : apiKey;
     }
 }

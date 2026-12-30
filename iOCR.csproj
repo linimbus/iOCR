@@ -31,6 +31,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Assets\app.ico" LogicalName="iOCR.Assets.app.ico" />
+    <EmbeddedResource Include="Assets\tray-active.ico" LogicalName="iOCR.Assets.tray-active.ico" />
+    <Resource Include="Assets\app-256.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="WPF-UI" Version="4.3.0" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.20.1" />
     <Content Include="models\ocr\**\*" Exclude="models\ocr\README.md" Link="models\%(Filename)%(Extension)"

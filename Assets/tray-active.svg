@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="iOCR - services running">
+  <title>iOCR (services running)</title>
+  <defs>
+    <mask id="badge-gap">
+      <rect width="256" height="256" fill="white"/>
+      <circle cx="204" cy="204" r="45" fill="black"/>
+    </mask>
+  </defs>
+  <!-- Base OCR mark from app.svg -->
+  <g mask="url(#badge-gap)" fill="none" stroke="#B9C1CC" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="36" y="36" width="84" height="184" rx="44" stroke-width="40"/>
+    <path d="M224 32H196A26 26 0 0 0 170 58V78A26 26 0 0 0 196 104H224" stroke-width="32"/>
+    <path d="M175 224V152H197A25 25 0 0 1 197 202H175M197 207L218 224" stroke-width="32"/>
+  </g>
+  <!-- Green running badge at lower-right -->
+  <circle cx="204" cy="204" r="31" fill="#4CC26E"/>
+</svg>

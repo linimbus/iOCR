@@ -10,17 +10,25 @@ iOCR 是一个本地 OCR 服务程序，OCR 引擎从 [iRecord](https://github.c
 ## 功能
 
 - 设置界面（`iOCR.exe`）：
+  - 程序不占用任务栏；关闭设置窗口后隐藏到系统托盘并保留一个托盘图标，两个 HTTP 服务继续运行。
+  - 托盘图标右下角在任一服务运行时显示绿色圆点；两个服务都停止后圆点消失。左键单击托盘图标可重新打开设置，右键菜单提供「设置」「关于」「退出」。
   - 选择内置 OCR 模型档位：`small`（PP-OCRv6，默认，精度更高）或 `mobile`（PP-OCRv5，轻量快速）。
   - 设置模型空闲缓存时间（1–1440 分钟，默认 60 分钟）。
-  - **两个服务各有独立的绑定 IP、端口、启动 / 停止按钮**，互不影响。
+  - **两个服务各有独立的绑定 IP、端口、API Key、启动 / 停止按钮**，互不影响。
+  - 两个服务的所有请求（包括 `/health`，CORS 预检 `OPTIONS` 除外）都必须携带 API Key；界面中可查看、编辑当前密钥，或点击「随机生成」生成新密钥（格式 `sk-iocr-` + 32 位随机字符，192 位熵）。
+  - 每个服务卡片提供「一键复制配置」按钮：复制包含服务地址、API Key 与模型 / 认证头的完整 JSON 配置；直接点击界面中的「接口地址」或「MCP 地址」文本可单独复制服务地址，复制结果会在状态栏提示。
   - 绑定 IP 列表自动从本机网络接口获取，并固定提供 `127.0.0.1`、`::1`、`0.0.0.0`（以及 `::`）。支持 IPv4 / IPv6。
+  - 界面底部提供「保存设置」与「取消」：修改先暂存在界面，点击「保存设置」才写入配置并应用；「取消」放弃未保存修改并隐藏到托盘（若服务由未保存的配置启动，会一并停止）。
+  - 新增「启动与更新」区域：`随系统启动`（写入当前用户 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）、`自动更新`（默认开启，启动后 3 秒检查一次，之后每 24 小时检查）以及「检查更新」按钮。
+  - 自动更新通过 GitHub 官方发布 API 检查新版本，下载 `iOCR-v<版本>-win-<x64|x86>.zip` 官方包，校验大小与 SHA256（发布资源提供 digest 时）后解压到临时目录，经用户确认后由隐藏更新脚本在当前进程退出后替换程序文件并自动重启。
+  - 「关于」对话框显示官方网站 `https://github.com/linimbus/iOCR`，并提供「一键打开官方网站」按钮。
 - 默认地址：
   - OpenAPI：`http://127.0.0.1:5180`
   - MCP：`http://127.0.0.1:5181`
-- 设置保存在 `%APPDATA%\iOCR\settings.json`，日志保存在 `%LOCALAPPDATA%\iOCR\logs\`。
+- 设置保存在 `%APPDATA%\iOCR\settings.json`（包含 `StartWithSystem`、`AutoUpdate`、`OpenAi.ApiKey` 与 `Mcp.ApiKey`；旧版配置文件缺少密钥时，首次加载会自动生成并写回），日志保存在 `%LOCALAPPDATA%\iOCR\logs\`。
 - 兼容透明背景铺白、超长图片自动分块、行/词坐标框、DirectML 不可用时自动回退 CPU；可通过环境变量 `IRECORD_OCR_DISABLE_DML=1` 强制 CPU、`IRECORD_OCR_MODEL_DIR` 指定自定义模型目录。
 
-> 服务本身不提供身份认证。绑定 `127.0.0.1` / `::1` 仅本机可访问；绑定 `0.0.0.0` / `::` 或局域网 IP 会暴露给其他设备，请自行通过防火墙或网络隔离保护。
+> 服务使用 API Key 认证（详见下文）。绑定 `127.0.0.1` / `::1` 仅本机可访问；绑定 `0.0.0.0` / `::` 或局域网 IP 会暴露给其他设备，请妥善保管 API Key，并自行通过防火墙或网络隔离保护。
 
 ## 构建与运行
 
@@ -39,19 +47,77 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Runtime win-x64
 
 输出位于 `publish\win-x64\`：包含 `iOCR.exe`、`Microsoft.ML.OnnxRuntime.dll`、`onnxruntime.dll`、`DirectML.dll` 与扁平 `models\` 目录（`PP-OCRv6_det_small.onnx`、`PP-OCRv6_rec_small.onnx`、`ppocrv6_dict.txt`、`ch_PP-OCRv5_det_mobile.onnx`、`ch_PP-OCRv5_rec_mobile.onnx`、`ppocrv5_dict.txt`、`ch_ppocr_mobile_v2.0_cls_mobile.onnx`）。发布包内这些文件必须与 exe 同目录（`models\` 直接存放模型文件）。x86 使用 `-Runtime win-x86`。
 
+发布带版本号的 zip 压缩包（版本号读取自 `iOCR.csproj`，输出到 `publish\iOCR-v<版本>-<Runtime>.zip`）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\release.ps1 -Runtime win-x64
+```
+
+当前 `1.0.0` 版本会生成 `publish\iOCR-v1.0.0-win-x64.zip`。脚本会先调用 `build.ps1` 重新发布，校验 `iOCR.exe`、依赖 DLL、`README.md` 和 `models\` 后打包，并输出压缩包大小与 SHA256。
+
 ## 设置界面
 
 1. 启动 `iOCR.exe`。
 2. 在「OCR 引擎」选择模型档位和空闲缓存时间。
-3. 在「OpenAPI 服务」或「MCP 服务」卡片：
+3. 在「启动与更新」区域：
+   - 开启或关闭「随系统启动」与「自动更新」；点击「检查更新」可立即从 GitHub 官方发布页检查新版本。
+   - 随系统启动通过当前用户注册表启动项实现，无需管理员权限；如保存时写入注册表失败，底部会显示错误并保留其他已保存设置。
+4. 在「OpenAPI 服务」或「MCP 服务」卡片：
    - 从「绑定 IP」下拉框选择地址（如 `127.0.0.1`、`::1`、`0.0.0.0` 或本机网卡 IP）。
    - 设置端口（1–65535，两个服务默认分别为 5180 / 5181，可分别修改为不同端口）。
-   - 点击「启动服务」/「停止服务」单独控制；运行期间 IP 与端口会锁定，状态栏显示实际监听地址。
-4. 关闭窗口时会提示并停止仍在运行的服务。
+   - 在「API Key」中查看或修改该服务的认证密钥，或点击「随机生成」生成新密钥；密钥为空时无法启动服务。
+   - 点击「一键复制配置」可把完整客户端配置（JSON）复制到剪贴板；直接点击下方的「接口地址」/「MCP 地址」文本可只复制地址。复制成功后状态栏会显示约 1.8 秒的提示。
+   - 点击「启动服务」/「停止服务」单独控制；运行期间 IP、端口与 API Key 会锁定（密钥仍可选中复制），状态栏显示实际监听地址。
+5. 点击底部「保存设置」写入 `%APPDATA%\iOCR\settings.json` 并应用模型、缓存、开机启动与自动更新设置；点击「取消」放弃未保存的修改、停止由未保存配置启动的服务并隐藏到托盘。窗口底栏会显示约 2.5 秒的保存结果提示。
+6. 关闭设置窗口（或点击取消）只会隐藏到系统托盘，服务继续运行；要彻底退出，请右键点击托盘图标并选择「退出」（如有服务正在运行会先确认，然后停止服务并退出）。
+
+## 系统托盘
+
+- 设置窗口不在任务栏显示；关闭后隐藏在托盘，只保留一个图标；托盘右键菜单使用更大字号（12pt）和更宽的菜单项（200×40）。
+- 任一服务（OpenAI 兼容 API 或 MCP）正在运行时，托盘图标右下角显示绿色小圆点；两个服务都关闭后恢复普通图标。
+- 左键单击托盘图标打开设置窗口；右键菜单包含「设置」「关于」「退出」。
+- 「关于」对话框显示图标、版本（`1.0.0`）、功能说明、官方网站 `https://github.com/linimbus/iOCR` 以及「一键打开官方网站」按钮（点击网址文本同样可打开）；「退出」会停止所有服务并释放托盘图标。
+
+## 启动与自动更新
+
+- **随系统启动**：开启并保存后，在当前用户注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 写入 `iOCR` = `"<当前 iOCR.exe 完整路径>"`；关闭并保存后删除该值。程序每次启动也会按已保存的开关同步该项。
+- **自动更新**：默认开启。程序启动后约 3 秒检查一次 `https://api.github.com/repos/linimbus/iOCR/releases/latest`，之后每 24 小时检查一次；关闭自动更新并保存后停止后台检查。
+- **检查更新**：「检查更新」按钮可手动触发同一流程：比较最新 release 版本与当前程序版本（`1.0.0`）→ 在发布资源中选择 `iOCR-v<版本>-win-x64.zip`（x86 系统为 `win-x86`）→ 询问用户 → 下载并校验大小与 SHA256（GitHub 资源提供 `digest` 时）→ 解压校验 `iOCR.exe` 与 `models\` → 用户确认后启动隐藏的 PowerShell 更新脚本并退出当前进程，脚本等待进程结束后把解压文件复制到安装目录并自动启动新版。
+- 官方发布包由 `release.ps1` 生成，资产名需为 `iOCR-v<版本>-win-x64.zip`（或 `win-x86`），并附加到 GitHub Releases；当前仓库地址：<https://github.com/linimbus/iOCR>。若仓库尚无 Release，检查更新会提示失败/未找到更新包。
+- 更新包下载到系统临时目录 `%TEMP%\iOCR\updates\v<版本>\`；更新失败时会在同目录写入 `apply-update.log` 便于排查。
 
 ## OpenAI 兼容 API
 
 服务地址（默认）`http://127.0.0.1:5180`。
+
+所有接口（包括 `GET /health`）都需要在请求头中携带设置界面 OpenAI 卡片的 API Key，以下两种方式任选其一：
+
+- `Authorization: Bearer <API Key>`（OpenAI 客户端标准方式）
+- `X-API-Key: <API Key>`（兼容不支持自定义 Authorization 头的客户端）
+
+缺少或错误的 Key 会返回 `401 Unauthorized`，响应头包含 `WWW-Authenticate: Bearer realm="iOCR"`；CORS 预检 `OPTIONS` 请求不要求认证。
+
+```http
+GET /health HTTP/1.1
+Host: 127.0.0.1:5180
+Authorization: Bearer sk-iocr-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+点击设置界面的「一键复制配置」会生成如下 JSON（地址与密钥取自当前界面配置）：
+
+```json
+{
+  "name": "iOCR",
+  "baseUrl": "http://127.0.0.1:5180/v1",
+  "chatCompletionsUrl": "http://127.0.0.1:5180/v1/chat/completions",
+  "apiKey": "sk-iocr-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "model": "rapidocr-small",
+  "models": [
+    "rapidocr-small",
+    "rapidocr-mobile"
+  ]
+}
+```
 
 ### `GET /health`
 
@@ -120,13 +186,38 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Runtime win-x64
 
 - 名称：任意，例如 `iOCR`
 - API 地址：`http://127.0.0.1:5180/v1/chat/completions`（若绑定 `::1` 则为 `http://[::1]:5180/v1/chat/completions`；其他机器用对应 IP）
-- API Key：留空即可（服务忽略认证头）
+- API Key：填写设置界面「OpenAI 兼容 API」卡片中的 API Key（请求时放在 `Authorization: Bearer <API Key>` 头中；也可点击设置界面的「随机生成」重新生成，随后同步更新此处）
 - 模型：`rapidocr-small` 或 `rapidocr-mobile`
 - 超时：建议 60 秒以上
 
 ## MCP 服务
 
 服务地址（默认）`http://127.0.0.1:5181/mcp`，使用 **Streamable HTTP**（`POST /mcp`，`Content-Type: application/json`，JSON-RPC 2.0，单请求或批量数组）；`GET /health` 用于健康检查。服务为无状态实现，`notifications/initialized` 等通知返回 `202`。
+
+所有请求（包括 `GET /health`，CORS 预检 `OPTIONS` 除外）都需要在请求头中携带设置界面 MCP 卡片中的 API Key，可使用 `Authorization: Bearer <API Key>` 或 `X-API-Key: <API Key>`。缺少或错误的 Key 会返回 `401 Unauthorized`（带 `WWW-Authenticate: Bearer` 响应头，JSON 错误类型为 `authentication_error`）。
+
+```http
+POST /mcp HTTP/1.1
+Host: 127.0.0.1:5181
+Authorization: Bearer sk-iocr-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+Content-Type: application/json
+```
+
+MCP 客户端配置示例（自定义请求头；与设置界面「一键复制配置」生成的内容一致，仅地址与密钥不同）：
+
+```json
+{
+  "mcpServers": {
+    "iOCR": {
+      "type": "http",
+      "url": "http://127.0.0.1:5181/mcp",
+      "headers": {
+        "Authorization": "Bearer sk-iocr-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    }
+  }
+}
+```
 
 支持的方法：
 

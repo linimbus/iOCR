@@ -357,8 +357,9 @@ internal sealed class SimpleHttpServer : IDisposable
         header.Append($"Content-Length: {response.Body.Length}\r\n");
         header.Append("Connection: close\r\n");
         header.Append("Access-Control-Allow-Origin: *\r\n");
-        header.Append("Access-Control-Allow-Headers: Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version\r\n");
+        header.Append("Access-Control-Allow-Headers: Content-Type, Authorization, X-API-Key, Api-Key, Mcp-Session-Id, Mcp-Protocol-Version\r\n");
         header.Append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
+        header.Append("Access-Control-Expose-Headers: WWW-Authenticate\r\n");
         header.Append("X-Content-Type-Options: nosniff\r\n");
         foreach (var pair in response.Headers)
             header.Append($"{pair.Key}: {pair.Value}\r\n");

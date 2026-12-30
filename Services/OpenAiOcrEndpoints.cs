@@ -10,6 +10,7 @@ internal static class OpenAiOcrEndpoints
     public static async Task<HttpResponseData> HandleAsync(
         HttpRequestData request,
         string serviceName,
+        string apiKey,
         CancellationToken cancellationToken)
     {
         string path = request.Path.TrimEnd('/');
@@ -18,6 +19,9 @@ internal static class OpenAiOcrEndpoints
 
         if (request.Method == "OPTIONS")
             return HttpResponseData.Empty(204);
+
+        if (ApiKeyAuth.Authenticate(request, apiKey) is { } unauthorized)
+            return unauthorized;
 
         if (request.Method == "GET" && path == "/health")
         {
