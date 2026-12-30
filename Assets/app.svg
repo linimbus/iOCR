@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="iOCR">
+  <title>iOCR</title>
+  <g fill="none" stroke="#B9C1CC" stroke-linecap="round" stroke-linejoin="round">
+    <!-- O (left) -->
+    <rect x="36" y="36" width="84" height="184" rx="44" stroke-width="40"/>
+    <!-- C (top right) -->
+    <path d="M224 32H196A26 26 0 0 0 170 58V78A26 26 0 0 0 196 104H224" stroke-width="32"/>
+    <!-- R (bottom right) -->
+    <path d="M175 224V152H197A25 25 0 0 1 197 202H175M197 207L218 224" stroke-width="32"/>
+  </g>
+</svg>
