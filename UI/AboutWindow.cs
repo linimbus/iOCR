@@ -26,7 +26,7 @@ public sealed class AboutWindow : FluentWindow
 {
     public AboutWindow()
     {
-        string version = typeof(AboutWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0.1";
+        string version = typeof(AboutWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0.2";
         Title = Localization.T("about_title");
         Width = 460;
         Height = 450;

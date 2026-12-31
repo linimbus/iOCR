@@ -53,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Runtime win-x64
 powershell -ExecutionPolicy Bypass -File .\release.ps1 -Runtime win-x64
 ```
 
-当前 `1.0.1` 版本会生成 `publish\iOCR-v1.0.1-win-x64.zip`。脚本会先调用 `build.ps1` 重新发布，校验 `iOCR.exe`、依赖 DLL、`README.md` 和 `models\` 后打包，并输出压缩包大小与 SHA256。
+当前 `1.0.2` 版本会生成 `publish\iOCR-v1.0.2-win-x64.zip`。脚本会先调用 `build.ps1` 重新发布，校验 `iOCR.exe`、依赖 DLL、`README.md` 和 `models\` 后打包，并输出压缩包大小与 SHA256。
 
 ## 设置界面
 
@@ -77,14 +77,14 @@ powershell -ExecutionPolicy Bypass -File .\release.ps1 -Runtime win-x64
 - 设置窗口不在任务栏显示；关闭后隐藏在托盘，只保留一个图标；托盘右键菜单使用更大字号（12pt）和更宽的菜单项（200×40）。
 - 任一服务（OpenAI 兼容 API 或 MCP）正在运行时，托盘图标右下角显示绿色小圆点；两个服务都关闭后恢复普通图标。
 - 左键单击托盘图标打开设置窗口；右键菜单包含「设置」「关于」「退出」。
-- 「关于」对话框显示图标、版本（`1.0.1`）、功能说明、官方网站 `https://github.com/linimbus/iOCR` 以及「一键打开官方网站」按钮（点击网址文本同样可打开）；「退出」会停止所有服务并释放托盘图标。
+- 「关于」对话框显示图标、版本（`1.0.2`）、功能说明、官方网站 `https://github.com/linimbus/iOCR` 以及「一键打开官方网站」按钮（点击网址文本同样可打开）；「退出」会停止所有服务并释放托盘图标。
 
 ## 启动与自动更新
 
 - **自动启动服务**：默认开启。每次程序启动并显示设置窗口后，自动使用已保存配置启动 OpenAI 兼容 API 与 MCP 服务（未保存的临时修改不会影响自动启动，因为启动时只读取已保存配置）。关闭该选项并保存后，下次启动程序时两个服务保持停止状态，需手动点击「启动服务」。
 - **随系统启动**：开启并保存后，在当前用户注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 写入 `iOCR` = `"<当前 iOCR.exe 完整路径>"`；关闭并保存后删除该值。程序每次启动也会按已保存的开关同步该项。
 - **自动更新**：默认开启。程序启动后约 3 秒检查一次 `https://api.github.com/repos/linimbus/iOCR/releases/latest`，之后每 24 小时检查一次；关闭自动更新并保存后停止后台检查。
-- **检查更新**：「检查更新」按钮可手动触发同一流程：比较最新 release 版本与当前程序版本（`1.0.1`）→ 在发布资源中选择 `iOCR-v<版本>-win-x64.zip`（x86 系统为 `win-x86`）→ 询问用户 → 下载并校验大小与 SHA256（GitHub 资源提供 `digest` 时）→ 解压校验 `iOCR.exe` 与 `models\` → 用户确认后启动隐藏的 PowerShell 更新脚本并退出当前进程，脚本等待进程结束后把解压文件复制到安装目录并自动启动新版。
+- **检查更新**：「检查更新」按钮可手动触发同一流程：比较最新 release 版本与当前程序版本（`1.0.2`）→ 在发布资源中选择 `iOCR-v<版本>-win-x64.zip`（x86 系统为 `win-x86`）→ 询问用户 → 下载并校验大小与 SHA256（GitHub 资源提供 `digest` 时）→ 解压校验 `iOCR.exe` 与 `models\` → 用户确认后启动隐藏的 PowerShell 更新脚本并退出当前进程，脚本等待进程结束后把解压文件复制到安装目录并自动启动新版。
 - 官方发布包由 `release.ps1` 生成，资产名需为 `iOCR-v<版本>-win-x64.zip`（或 `win-x86`），并附加到 GitHub Releases；当前仓库地址：<https://github.com/linimbus/iOCR>。若仓库尚无 Release，检查更新会提示失败/未找到更新包。
 - 更新包下载到系统临时目录 `%TEMP%\iOCR\updates\v<版本>\`；更新失败时会在同目录写入 `apply-update.log` 便于排查。
 
@@ -124,7 +124,7 @@ Authorization: Bearer sk-iocr-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ### `GET /health`
 
 ```json
-{"status":"ok","service":"openapi","name":"iOCR","version":"1.0.1"}
+{"status":"ok","service":"openapi","name":"iOCR","version":"1.0.2"}
 ```
 
 ### `GET /v1/models`

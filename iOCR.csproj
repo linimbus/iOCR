@@ -11,9 +11,9 @@
     <AssemblyName>iOCR</AssemblyName>
     <RootNamespace>iOCR</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>1.0.1</Version>
-    <FileVersion>1.0.1.0</FileVersion>
-    <AssemblyVersion>1.0.1.0</AssemblyVersion>
+    <Version>1.0.2</Version>
+    <FileVersion>1.0.2.0</FileVersion>
+    <AssemblyVersion>1.0.2.0</AssemblyVersion>
     <Product>iOCR</Product>
     <AssemblyTitle>iOCR</AssemblyTitle>
     <Company>iOCR</Company>

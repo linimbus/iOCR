@@ -1,11 +1,17 @@
-// iOCR - system tray icon, context menu and About/Settings/Exit actions.
+// iOCR - system tray icon, Fluent context menu and About/Settings/Exit actions.
 using System.Drawing;
 using System.Reflection;
+using System.Windows;
+using System.Windows.Controls.Primitives;
 using System.Windows.Forms;
+using System.Windows.Media;
 using iOCR.App;
-using ContextMenuStrip = System.Windows.Forms.ContextMenuStrip;
+using ContextMenu = System.Windows.Controls.ContextMenu;
+using Localization = iOCR.App.Localization;
+using MenuItem = System.Windows.Controls.MenuItem;
 using NotifyIcon = System.Windows.Forms.NotifyIcon;
-using ToolStripMenuItem = System.Windows.Forms.ToolStripMenuItem;
+using SymbolIcon = Wpf.Ui.Controls.SymbolIcon;
+using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
 
 namespace iOCR.UI;
 
@@ -17,7 +23,8 @@ internal sealed class TrayIconController : IDisposable
     private readonly System.Windows.Application _app;
     private readonly MainWindow _window;
     private readonly NotifyIcon _notifyIcon;
-    private readonly ContextMenuStrip _menu;
+    private readonly ContextMenu _menu;
+    private readonly Window _menuHost;
     private readonly Icon _idleIcon;
     private readonly Icon _activeIcon;
     private bool _disposed;
@@ -27,16 +34,19 @@ internal sealed class TrayIconController : IDisposable
         _app = app;
         _window = window;
 
-        Size iconSize = SystemInformation.SmallIconSize;
+        System.Drawing.Size iconSize = SystemInformation.SmallIconSize;
         _idleIcon = LoadIcon(IdleIconResource, iconSize);
         _activeIcon = LoadIcon(ActiveIconResource, iconSize);
+        _menuHost = CreateMenuHost();
         _menu = BuildMenu();
+        // Anchoring to the helper window lets the Fluent implicit styles of
+        // ContextMenu/MenuItem resolve even while the main window is hidden.
+        _menu.PlacementTarget = _menuHost;
 
         _notifyIcon = new NotifyIcon
         {
             Icon = _idleIcon,
             Text = Localization.T("tray_tooltip_stopped"),
-            ContextMenuStrip = _menu,
             Visible = true
         };
         _notifyIcon.MouseClick += OnMouseClick;
@@ -44,61 +54,51 @@ internal sealed class TrayIconController : IDisposable
         UpdateIcon(_window.HasRunningService);
     }
 
-    private ContextMenuStrip BuildMenu()
+    private static Window CreateMenuHost()
     {
-        var menu = new ContextMenuStrip
+        // The Fluent ContextMenu needs a live WPF anchor window. The main window
+        // can be hidden in the tray, so use a tiny invisible helper window parked
+        // far off-screen as the placement target.
+        var host = new Window
         {
-            Renderer = new TrayMenuRenderer(),
-            ShowImageMargin = false,
-            Font = new Font(SystemFonts.MenuFont?.FontFamily ?? SystemFonts.DefaultFont.FontFamily, 12f, FontStyle.Regular)
+            Width = 1,
+            Height = 1,
+            Title = string.Empty,
+            WindowStyle = WindowStyle.None,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            Background = System.Windows.Media.Brushes.Transparent,
+            Left = -32000,
+            Top = -32000
         };
+        host.Show();
+        host.Visibility = Visibility.Hidden;
+        return host;
+    }
 
-        const int itemWidth = 200;
-        const int itemHeight = 40;
-        var boldFont = new Font(menu.Font, FontStyle.Bold);
-        var regularFont = new Font(menu.Font, FontStyle.Regular);
+    private ContextMenu BuildMenu()
+    {
+        var menu = new ContextMenu();
 
-        var settingsItem = new ToolStripMenuItem(Localization.T("tray_settings"))
-        {
-            Font = boldFont,
-            AutoSize = false,
-            Width = itemWidth,
-            Height = itemHeight,
-            Padding = new Padding(10, 0, 10, 0),
-            TextAlign = ContentAlignment.MiddleLeft
-        };
-        settingsItem.Click += (_, _) => Dispatch(_window.ShowSettings);
-
-        var aboutItem = new ToolStripMenuItem(Localization.T("tray_about"))
-        {
-            Font = regularFont,
-            AutoSize = false,
-            Width = itemWidth,
-            Height = itemHeight,
-            Padding = new Padding(10, 0, 10, 0),
-            TextAlign = ContentAlignment.MiddleLeft
-        };
-        aboutItem.Click += (_, _) => Dispatch(ShowAbout);
-
-        var exitItem = new ToolStripMenuItem(Localization.T("tray_exit"))
-        {
-            Font = regularFont,
-            AutoSize = false,
-            Width = itemWidth,
-            Height = itemHeight,
-            Padding = new Padding(10, 0, 10, 0),
-            TextAlign = ContentAlignment.MiddleLeft
-        };
-        exitItem.Click += (_, _) => Dispatch(ExitApplication);
-
-        menu.Items.Add(settingsItem);
-        menu.Items.Add(aboutItem);
-        menu.Items.Add(new ToolStripSeparator { AutoSize = false, Width = itemWidth, Height = 11 });
-        menu.Items.Add(exitItem);
+        menu.Items.Add(CreateItem(SymbolRegular.Settings20, Localization.T("tray_settings"), _window.ShowSettings));
+        menu.Items.Add(CreateItem(SymbolRegular.Info20, Localization.T("tray_about"), ShowAbout));
+        menu.Items.Add(new System.Windows.Controls.Separator());
+        menu.Items.Add(CreateItem(SymbolRegular.Power20, Localization.T("tray_exit"), ExitApplication));
         return menu;
     }
 
-    private static Icon LoadIcon(string resourceName, Size size)
+    private static MenuItem CreateItem(SymbolRegular symbol, string header, Action action)
+    {
+        var item = new MenuItem
+        {
+            Icon = new SymbolIcon { Symbol = symbol },
+            Header = header
+        };
+        item.Click += (_, _) => action();
+        return item;
+    }
+
+    private static Icon LoadIcon(string resourceName, System.Drawing.Size size)
     {
         using Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName)
             ?? throw new InvalidOperationException("Missing tray icon resource: " + resourceName);
@@ -108,7 +108,20 @@ internal sealed class TrayIconController : IDisposable
     private void OnMouseClick(object? sender, MouseEventArgs e)
     {
         if (e.Button == MouseButtons.Left)
+        {
             Dispatch(_window.ShowSettings);
+            return;
+        }
+        if (e.Button == MouseButtons.Right)
+            Dispatch(OpenContextMenu);
+    }
+
+    private void OpenContextMenu()
+    {
+        if (_disposed)
+            return;
+        _menu.Placement = PlacementMode.MousePoint;
+        _menu.IsOpen = true;
     }
 
     private void OnServiceStateChanged(bool running) => Dispatch(() => UpdateIcon(running));
@@ -159,48 +172,10 @@ internal sealed class TrayIconController : IDisposable
         _window.ServiceStateChanged -= OnServiceStateChanged;
         _notifyIcon.Visible = false;
         _notifyIcon.MouseClick -= OnMouseClick;
-        _notifyIcon.ContextMenuStrip = null;
         _notifyIcon.Dispose();
-        _menu.Dispose();
+        _menu.IsOpen = false;
+        _menuHost.Close();
         _idleIcon.Dispose();
         _activeIcon.Dispose();
-    }
-
-    private sealed class TrayColorTable : ProfessionalColorTable
-    {
-        private static readonly Color Background = Color.FromArgb(0x27, 0x27, 0x27);
-        private static readonly Color Hover = Color.FromArgb(0x3D, 0x3D, 0x3D);
-        private static readonly Color Pressed = Color.FromArgb(0x35, 0x35, 0x35);
-        private static readonly Color Border = Color.FromArgb(0x3A, 0x3A, 0x3A);
-
-        public override Color ToolStripDropDownBackground => Background;
-        public override Color ImageMarginGradientBegin => Background;
-        public override Color ImageMarginGradientMiddle => Background;
-        public override Color ImageMarginGradientEnd => Background;
-        public override Color MenuBorder => Border;
-        public override Color MenuItemBorder => Border;
-        public override Color MenuItemSelected => Hover;
-        public override Color MenuItemSelectedGradientBegin => Hover;
-        public override Color MenuItemSelectedGradientEnd => Hover;
-        public override Color MenuItemPressedGradientBegin => Pressed;
-        public override Color MenuItemPressedGradientEnd => Pressed;
-        public override Color SeparatorDark => Border;
-        public override Color SeparatorLight => Border;
-    }
-
-    private sealed class TrayMenuRenderer : ToolStripProfessionalRenderer
-    {
-        public TrayMenuRenderer() : base(new TrayColorTable())
-        {
-            RoundedEdges = false;
-        }
-
-        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
-        {
-            e.TextColor = e.Item.Enabled
-                ? Color.FromArgb(0xF0, 0xF0, 0xF0)
-                : Color.FromArgb(0x88, 0x88, 0x88);
-            base.OnRenderItemText(e);
-        }
     }
 }
