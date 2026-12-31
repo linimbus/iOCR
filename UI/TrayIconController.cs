@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Forms;
-using System.Windows.Media;
 using iOCR.App;
 using ContextMenu = System.Windows.Controls.ContextMenu;
 using Localization = iOCR.App.Localization;
@@ -67,7 +66,9 @@ internal sealed class TrayIconController : IDisposable
             WindowStyle = WindowStyle.None,
             ShowInTaskbar = false,
             ShowActivated = false,
-            Background = System.Windows.Media.Brushes.Transparent,
+            // WPF-UI's implicit Window style sets AllowsTransparency=true; a
+            // local value blocks it from being applied after the hwnd exists.
+            AllowsTransparency = false,
             Left = -32000,
             Top = -32000
         };
