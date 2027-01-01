@@ -24,8 +24,8 @@ public static class ServiceConfigText
             ["baseUrl"] = baseUrl,
             ["chatCompletionsUrl"] = endpoint,
             ["apiKey"] = (apiKey ?? string.Empty).Trim(),
-            ["model"] = "rapidocr-small",
-            ["models"] = new[] { "rapidocr-small", "rapidocr-mobile" }
+            ["model"] = "rapidocr-mobile",
+            ["models"] = new[] { "rapidocr-mobile", "rapidocr-small", "rapidocr-medium", "rapidocr-server" }
         };
         return JsonSerializer.Serialize(config, JsonOptions);
     }

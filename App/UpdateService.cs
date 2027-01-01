@@ -44,10 +44,11 @@ public static class UpdateService
         Version? currentVersion = null,
         string? releaseApiUrl = null,
         HttpClient? httpClient = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? downloadProxy = null)
     {
         Version current = Normalize(currentVersion ?? CurrentVersion);
-        using HttpClient? ownedClient = httpClient == null ? CreateHttpClient() : null;
+        using HttpClient? ownedClient = httpClient == null ? CreateHttpClient(downloadProxy) : null;
         HttpClient client = httpClient ?? ownedClient!;
 
         using var request = new HttpRequestMessage(HttpMethod.Get, releaseApiUrl ?? LatestReleaseApiUrl);
@@ -147,7 +148,8 @@ public static class UpdateService
         IProgress<double>? progress = null,
         string? destinationRoot = null,
         HttpClient? httpClient = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? downloadProxy = null)
     {
         string root = destinationRoot ?? Path.Combine(Path.GetTempPath(), "iOCR", "updates");
         string updateDir = Path.Combine(root, "v" + update.Version.ToString(3));
@@ -157,7 +159,7 @@ public static class UpdateService
         Directory.CreateDirectory(stagingDir);
         string zipPath = Path.Combine(updateDir, "package.zip");
 
-        using HttpClient? ownedClient = httpClient == null ? CreateHttpClient() : null;
+        using HttpClient? ownedClient = httpClient == null ? CreateHttpClient(downloadProxy) : null;
         HttpClient client = httpClient ?? ownedClient!;
         using HttpResponseMessage response = await client
             .GetAsync(update.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
@@ -313,10 +315,8 @@ public static class UpdateService
             throw new InvalidDataException("Update package is incomplete: iOCR.exe and models/ are required.");
     }
 
-    private static HttpClient CreateHttpClient() => new()
-    {
-        Timeout = TimeSpan.FromSeconds(60)
-    };
+    private static HttpClient CreateHttpClient(string? downloadProxy) =>
+        ProxyHttpClientFactory.Create(downloadProxy, TimeSpan.FromSeconds(60));
 
     private static Version Normalize(Version version) =>
         new(Math.Max(version.Major, 0), Math.Max(version.Minor, 0), Math.Max(version.Build, 0));

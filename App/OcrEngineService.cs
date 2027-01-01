@@ -5,18 +5,18 @@ namespace iOCR.App;
 
 public static class OcrEngineService
 {
-    public const string OcrModelSmall = "small";
-    public const string OcrModelMobile = "mobile";
+    public const string OcrModelSmall = ModelCatalog.ModelSmall;
+    public const string OcrModelMedium = ModelCatalog.ModelMedium;
+    public const string OcrModelMobile = ModelCatalog.ModelMobile;
+    public const string OcrModelServer = ModelCatalog.ModelServer;
     public const int DefaultOcrModelCacheMinutes = 60;
     public const int MinOcrModelCacheMinutes = 1;
     public const int MaxOcrModelCacheMinutes = 1440;
 
     private static readonly SemaphoreSlim OcrGate = new(1, 1);
+    private static readonly HashSet<string> WarnedMissingModels = new(StringComparer.OrdinalIgnoreCase);
 
-    public static string NormalizeOcrModelSize(string? value) =>
-        string.Equals((value ?? string.Empty).Trim(), OcrModelMobile, StringComparison.OrdinalIgnoreCase)
-            ? OcrModelMobile
-            : OcrModelSmall;
+    public static string NormalizeOcrModelSize(string? value) => ModelCatalog.Normalize(value);
 
     public static int NormalizeOcrModelCacheMinutes(int minutes) =>
         Math.Clamp(minutes, MinOcrModelCacheMinutes, MaxOcrModelCacheMinutes);
@@ -32,18 +32,39 @@ public static class OcrEngineService
         RapidOcr.ConfigureModelCache(duration);
     }
 
-    /// <summary>Resolves an API model string to small/mobile; unknown names use the saved default.</summary>
+    /// <summary>
+    /// Resolves an API model string to mobile/small/medium/server; unknown names use the saved default.
+    /// If the resolved profile has not been downloaded yet, falls back to the bundled mobile model.
+    /// </summary>
     public static string ResolveModel(string? requestedModel, string? defaultModel)
     {
         string fallback = NormalizeOcrModelSize(defaultModel);
-        if (string.IsNullOrWhiteSpace(requestedModel))
-            return fallback;
-        string value = requestedModel.Trim().ToLowerInvariant();
-        if (value.Contains("mobile", StringComparison.Ordinal) || value.Contains("v5", StringComparison.Ordinal))
+        ModelProfile? requested = ModelCatalog.FromApiModelName(requestedModel);
+        return EnsureInstalled(requested?.Id ?? fallback);
+    }
+
+    /// <summary>Returns the profile if installed, otherwise falls back to bundled mobile.</summary>
+    public static string EnsureInstalled(string modelSize)
+    {
+        string normalized = NormalizeOcrModelSize(modelSize);
+        if (ModelCatalog.IsInstalled(normalized))
+        {
+            lock (WarnedMissingModels)
+                WarnedMissingModels.Remove(normalized);
+            return normalized;
+        }
+
+        if (normalized != OcrModelMobile && ModelCatalog.IsInstalled(OcrModelMobile))
+        {
+            bool shouldWarn;
+            lock (WarnedMissingModels)
+                shouldWarn = WarnedMissingModels.Add(normalized);
+            if (shouldWarn)
+                AppLog.Warn($"OCR model '{normalized}' is not installed; using '{OcrModelMobile}' instead. Download it from Settings.");
             return OcrModelMobile;
-        if (value.Contains("small", StringComparison.Ordinal) || value.Contains("v6", StringComparison.Ordinal))
-            return OcrModelSmall;
-        return fallback;
+        }
+
+        return normalized;
     }
 
     public static async Task<OcrDetailedResult> RecognizeAsync(
@@ -53,7 +74,7 @@ public static class OcrEngineService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(bitmap);
-        string resolvedModel = NormalizeOcrModelSize(modelSize);
+        string resolvedModel = EnsureInstalled(modelSize);
         await OcrGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -64,9 +85,7 @@ public static class OcrEngineService
             return new OcrDetailedResult
             {
                 EngineId = "builtin-rapidocr",
-                EngineName = resolvedModel == OcrModelMobile
-                    ? "RapidOCR (PP-OCRv5 mobile)"
-                    : "RapidOCR (PP-OCRv6 small)",
+                EngineName = ModelCatalog.Get(resolvedModel).EngineName,
                 LanguageMode = string.IsNullOrWhiteSpace(languageTag)
                     ? OcrLanguageService.ModeAuto
                     : OcrLanguageService.ModeSpecified,

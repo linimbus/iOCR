@@ -17,6 +17,7 @@ using Localization = iOCR.App.Localization;
 using MessageBox = System.Windows.MessageBox;
 using NumberBox = Wpf.Ui.Controls.NumberBox;
 using Orientation = System.Windows.Controls.Orientation;
+using ProgressBar = System.Windows.Controls.ProgressBar;
 using TextBlock = Wpf.Ui.Controls.TextBlock;
 using ToggleSwitch = Wpf.Ui.Controls.ToggleSwitch;
 using TextBox = Wpf.Ui.Controls.TextBox;
@@ -33,7 +34,7 @@ public sealed class MainWindow : FluentWindow
     private sealed class OptionItem
     {
         public string Value { get; init; } = string.Empty;
-        public string Text { get; init; } = string.Empty;
+        public string Text { get; set; } = string.Empty;
         public override string ToString() => Text;
     }
 
@@ -62,6 +63,11 @@ public sealed class MainWindow : FluentWindow
     private readonly AppSettings _savedSettings;
     private readonly ComboBox _modelCombo = new();
     private readonly NumberBox _cacheBox = new();
+    private readonly Dictionary<string, Button> _downloadButtons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Button _cancelDownloadButton = new();
+    private readonly TextBox _proxyBox = new();
+    private readonly TextBlock _downloadStatusText = new();
+    private readonly ProgressBar _downloadProgress = new();
     private readonly ToggleSwitch _startWithSystemToggle = new();
     private readonly ToggleSwitch _autoStartServicesToggle = new();
     private readonly ToggleSwitch _autoUpdateToggle = new();
@@ -75,6 +81,9 @@ public sealed class MainWindow : FluentWindow
     private bool _allowClose;
     private bool _reportedRunningState;
     private bool _updateCheckInProgress;
+    private bool _modelDownloadInProgress;
+    private bool _refreshingModelAvailability;
+    private CancellationTokenSource? _downloadCts;
 
     public event Action<bool>? ServiceStateChanged;
 
@@ -199,16 +208,14 @@ public sealed class MainWindow : FluentWindow
 
         _modelCombo.MinHeight = 32;
         _modelCombo.HorizontalAlignment = HorizontalAlignment.Stretch;
-        _modelCombo.Items.Add(new OptionItem
+        foreach (var profile in ModelCatalog.Profiles)
         {
-            Value = OcrEngineService.OcrModelSmall,
-            Text = Localization.T("ocr_model_small")
-        });
-        _modelCombo.Items.Add(new OptionItem
-        {
-            Value = OcrEngineService.OcrModelMobile,
-            Text = Localization.T("ocr_model_mobile")
-        });
+            _modelCombo.Items.Add(new OptionItem
+            {
+                Value = profile.Id,
+                Text = Localization.T("ocr_model_" + profile.Id)
+            });
+        }
         Grid.SetColumn(_modelCombo, 1);
         row.Children.Add(_modelCombo);
 
@@ -226,6 +233,91 @@ public sealed class MainWindow : FluentWindow
         panel.Children.Add(new TextBlock
         {
             Text = Localization.T("ocr_model_cache_hint"),
+            Foreground = UiTheme.SecondaryText,
+            FontSize = 11,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 6, 0, 0)
+        });
+
+        // Model package download row (small / medium / server).
+        var downloadRow = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+        downloadRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(126) });
+        downloadRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var downloadLabel = new TextBlock
+        {
+            Text = Localization.T("model_download"),
+            FontSize = 12,
+            Foreground = UiTheme.SecondaryText,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(downloadLabel, 0);
+        downloadRow.Children.Add(downloadLabel);
+
+        var buttonPanel = new WrapPanel { Orientation = Orientation.Horizontal };
+        foreach (var profile in ModelCatalog.Profiles.Where(p => !p.Bundled))
+        {
+            var button = new Button
+            {
+                MinHeight = 32,
+                MinWidth = 112,
+                Margin = new Thickness(0, 0, 8, 0),
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+            string profileId = profile.Id;
+            button.Click += (_, _) => StartModelDownload(profileId);
+            _downloadButtons[profileId] = button;
+            buttonPanel.Children.Add(button);
+        }
+
+        _cancelDownloadButton.Content = Localization.T("model_download_cancel");
+        _cancelDownloadButton.MinHeight = 32;
+        _cancelDownloadButton.MinWidth = 104;
+        _cancelDownloadButton.HorizontalAlignment = HorizontalAlignment.Left;
+        _cancelDownloadButton.Click += (_, _) => _downloadCts?.Cancel();
+        buttonPanel.Children.Add(_cancelDownloadButton);
+
+        Grid.SetColumn(buttonPanel, 1);
+        downloadRow.Children.Add(buttonPanel);
+        panel.Children.Add(downloadRow);
+
+        _downloadStatusText.FontSize = 11;
+        _downloadStatusText.TextWrapping = TextWrapping.Wrap;
+        _downloadStatusText.Margin = new Thickness(126, 6, 0, 0);
+        panel.Children.Add(_downloadStatusText);
+
+        _downloadProgress.Height = 4;
+        _downloadProgress.Minimum = 0;
+        _downloadProgress.Maximum = 100;
+        _downloadProgress.Margin = new Thickness(0, 8, 0, 0);
+        _downloadProgress.Visibility = Visibility.Collapsed;
+        panel.Children.Add(_downloadProgress);
+
+        // Proxy configuration row.
+        var proxyRow = new Grid { Margin = new Thickness(0, 10, 0, 0) };
+        proxyRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(126) });
+        proxyRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var proxyLabel = FieldLabel("model_download_proxy");
+        Grid.SetColumn(proxyLabel, 0);
+        proxyRow.Children.Add(proxyLabel);
+
+        _proxyBox.MinHeight = 32;
+        _proxyBox.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _proxyBox.VerticalContentAlignment = VerticalAlignment.Center;
+        _proxyBox.ToolTip = Localization.T("model_download_proxy_hint");
+        _proxyBox.TextChanged += (_, _) =>
+        {
+            if (!_loading)
+                _settings.DownloadProxy = _proxyBox.Text.Trim();
+        };
+        Grid.SetColumn(_proxyBox, 1);
+        proxyRow.Children.Add(_proxyBox);
+        panel.Children.Add(proxyRow);
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = Localization.T("model_download_proxy_hint"),
             Foreground = UiTheme.SecondaryText,
             FontSize = 11,
             TextWrapping = TextWrapping.Wrap,
@@ -488,6 +580,8 @@ public sealed class MainWindow : FluentWindow
         _loading = true;
         try
         {
+            _proxyBox.Text = _settings.DownloadProxy;
+            RefreshModelAvailability();
             SelectOption(_modelCombo, OcrEngineService.NormalizeOcrModelSize(_settings.OcrModelSize));
             _cacheBox.Value = OcrEngineService.NormalizeOcrModelCacheMinutes(_settings.OcrModelCacheMinutes);
             _startWithSystemToggle.IsChecked = _settings.StartWithSystem;
@@ -632,10 +726,142 @@ public sealed class MainWindow : FluentWindow
     {
         if (_loading)
             return;
-        string? value = ( _modelCombo.SelectedItem as OptionItem)?.Value;
+        string? value = (_modelCombo.SelectedItem as OptionItem)?.Value;
         if (value == null)
             return;
         _settings.OcrModelSize = OcrEngineService.NormalizeOcrModelSize(value);
+        RefreshModelAvailability();
+    }
+
+    /// <summary>Updates download button state, combo labels and availability hints.</summary>
+    private void RefreshModelAvailability()
+    {
+        if (_refreshingModelAvailability)
+            return;
+        _refreshingModelAvailability = true;
+        try
+        {
+            RefreshModelAvailabilityCore();
+        }
+        finally
+        {
+            _refreshingModelAvailability = false;
+        }
+    }
+
+    private void RefreshModelAvailabilityCore()
+    {
+        foreach (var (profileId, button) in _downloadButtons)
+        {
+            UpdateDownloadButton(button, profileId,
+                Localization.T("model_download_" + profileId),
+                ModelCatalog.IsInstalled(profileId));
+        }
+
+        foreach (var item in _modelCombo.Items)
+        {
+            if (item is OptionItem option)
+            {
+                bool installed = ModelCatalog.IsInstalled(option.Value);
+                string label = Localization.T("ocr_model_" + option.Value);
+                option.Text = installed
+                    ? $"{label} · {Localization.T("model_installed")}"
+                    : $"{label} · {Localization.T("model_not_installed")}";
+            }
+        }
+        // Force the ComboBox to repaint the updated ToString() labels.
+        _modelCombo.Items.Refresh();
+
+        string selectedId = ModelCatalog.Normalize(_settings.OcrModelSize);
+        if (_modelDownloadInProgress)
+            return;
+        if (!ModelCatalog.IsInstalled(selectedId))
+        {
+            _downloadStatusText.Foreground = UiTheme.Error;
+            _downloadStatusText.Text = Localization.Format("model_profile_missing_fallback", selectedId);
+        }
+        else
+        {
+            _downloadStatusText.Foreground = UiTheme.SecondaryText;
+            _downloadStatusText.Text = string.Empty;
+        }
+    }
+
+    private void UpdateDownloadButton(Button button, string profileId, string downloadLabel, bool installed)
+    {
+        button.Content = installed
+            ? $"{profileId} · {Localization.T("model_installed")}"
+            : downloadLabel;
+        button.IsEnabled = !installed && !_modelDownloadInProgress;
+    }
+
+    private async void StartModelDownload(string profileId)
+    {
+        if (_modelDownloadInProgress)
+            return;
+        string proxy;
+        try
+        {
+            proxy = ProxyHttpClientFactory.ResolveProxy(_settings.DownloadProxy);
+        }
+        catch (Exception ex)
+        {
+            ShowFooterFeedback(ex.Message, UiTheme.Error, autoReset: false);
+            return;
+        }
+
+        _downloadCts = new CancellationTokenSource();
+        _modelDownloadInProgress = true;
+        UpdateModelDownloadButtons();
+        _downloadProgress.Visibility = Visibility.Visible;
+        _downloadProgress.Value = 0;
+        _downloadStatusText.Foreground = UiTheme.SecondaryText;
+        try
+        {
+            var progress = new Progress<ModelDownloadProgress>(OnModelDownloadProgress);
+            await ModelDownloadService.DownloadAsync(profileId, proxy, progress, _downloadCts.Token)
+                .ConfigureAwait(true);
+            ShowFooterFeedback(Localization.Format("model_download_done", profileId), UiTheme.Success);
+        }
+        catch (OperationCanceledException)
+        {
+            _downloadStatusText.Foreground = UiTheme.SecondaryText;
+            _downloadStatusText.Text = Localization.Format("model_download_cancelled", profileId);
+            ShowFooterFeedback(Localization.Format("model_download_cancelled", profileId), UiTheme.SecondaryText);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"failed to download {profileId} model: " + ex.Message);
+            _downloadStatusText.Foreground = UiTheme.Error;
+            _downloadStatusText.Text = Localization.Format("model_download_failed", profileId, ex.Message);
+            ShowFooterFeedback(Localization.Format("model_download_failed", profileId, ex.Message),
+                UiTheme.Error, autoReset: false);
+        }
+        finally
+        {
+            _downloadCts?.Dispose();
+            _downloadCts = null;
+            _modelDownloadInProgress = false;
+            _downloadProgress.Visibility = Visibility.Collapsed;
+            _cancelDownloadButton.IsEnabled = false;
+            RefreshModelAvailability();
+        }
+    }
+
+    private void OnModelDownloadProgress(ModelDownloadProgress state)
+    {
+        if (!_modelDownloadInProgress)
+            return;
+        _downloadProgress.Value = Math.Clamp(state.Fraction * 100d, 0d, 100d);
+        _downloadStatusText.Foreground = UiTheme.SecondaryText;
+        _downloadStatusText.Text = state.Message;
+    }
+
+    private void UpdateModelDownloadButtons()
+    {
+        foreach (Button button in _downloadButtons.Values)
+            button.IsEnabled = false;
+        _cancelDownloadButton.IsEnabled = true;
     }
 
     private void OnOcrCacheChanged()
@@ -741,6 +967,7 @@ public sealed class MainWindow : FluentWindow
         target.StartWithSystem = source.StartWithSystem;
         target.AutoStartServices = source.AutoStartServices;
         target.AutoUpdate = source.AutoUpdate;
+        target.DownloadProxy = source.DownloadProxy;
         CopyEndpoint(source.OpenAi, target.OpenAi);
         CopyEndpoint(source.Mcp, target.Mcp);
     }
@@ -772,6 +999,8 @@ public sealed class MainWindow : FluentWindow
         bool autoUpdateWasSaved = _savedSettings.AutoUpdate;
         try
         {
+            // Validate the proxy before persisting so a typo does not break future downloads.
+            ProxyHttpClientFactory.ResolveProxy(_settings.DownloadProxy);
             SettingsStore.Save(_settings);
             CopySettings(_settings, _savedSettings);
             OcrEngineService.ApplySettings(_settings);
@@ -865,7 +1094,7 @@ public sealed class MainWindow : FluentWindow
             UpdateInfo? update;
             try
             {
-                update = await UpdateService.CheckForUpdateAsync();
+                update = await UpdateService.CheckForUpdateAsync(downloadProxy: _settings.DownloadProxy);
             }
             catch (Exception ex)
             {
@@ -912,7 +1141,8 @@ public sealed class MainWindow : FluentWindow
                     _footerText.Text = Localization.Format("update_download_progress",
                         (int)Math.Round(value * 100));
                 });
-                staging = await UpdateService.DownloadUpdateAsync(update, progress);
+                staging = await UpdateService.DownloadUpdateAsync(
+                    update, progress, downloadProxy: _settings.DownloadProxy);
             }
             catch (Exception ex)
             {

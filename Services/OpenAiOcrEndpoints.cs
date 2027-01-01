@@ -30,7 +30,7 @@ internal static class OpenAiOcrEndpoints
                 ["status"] = "ok",
                 ["service"] = serviceName,
                 ["name"] = "iOCR",
-                ["version"] = typeof(OpenAiOcrEndpoints).Assembly.GetName().Version?.ToString(3) ?? "1.0.3"
+                ["version"] = typeof(OpenAiOcrEndpoints).Assembly.GetName().Version?.ToString(3) ?? "1.1.0"
             });
         }
 
@@ -59,7 +59,7 @@ internal static class OpenAiOcrEndpoints
     {
         long created = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var data = new List<Dictionary<string, object?>>();
-        foreach (string id in new[] { "rapidocr-small", "rapidocr-mobile" })
+        foreach (string id in new[] { "rapidocr-mobile", "rapidocr-small", "rapidocr-medium", "rapidocr-server" })
         {
             data.Add(new Dictionary<string, object?>
             {

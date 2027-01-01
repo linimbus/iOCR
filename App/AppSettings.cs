@@ -10,11 +10,13 @@ public sealed class ServiceEndpointSettings
 
 public sealed class AppSettings
 {
-    public string OcrModelSize { get; set; } = OcrEngineService.OcrModelSmall;
+    public string OcrModelSize { get; set; } = OcrEngineService.OcrModelMobile;
     public int OcrModelCacheMinutes { get; set; } = OcrEngineService.DefaultOcrModelCacheMinutes;
     public bool StartWithSystem { get; set; }
     public bool AutoStartServices { get; set; } = true;
     public bool AutoUpdate { get; set; } = true;
+    /// <summary>Optional HTTP proxy for model package and update downloads (e.g. http://127.0.0.1:7890).</summary>
+    public string DownloadProxy { get; set; } = string.Empty;
     public ServiceEndpointSettings OpenAi { get; set; } = new()
     {
         BindAddress = "127.0.0.1",
@@ -35,6 +37,7 @@ public sealed class AppSettings
         StartWithSystem = StartWithSystem,
         AutoStartServices = AutoStartServices,
         AutoUpdate = AutoUpdate,
+        DownloadProxy = DownloadProxy,
         OpenAi = new ServiceEndpointSettings
         {
             BindAddress = OpenAi.BindAddress,

@@ -33,7 +33,7 @@ internal static class McpOcrEndpoints
                 ["status"] = "ok",
                 ["service"] = serviceName,
                 ["name"] = "iOCR",
-                ["version"] = typeof(McpOcrEndpoints).Assembly.GetName().Version?.ToString(3) ?? "1.0.3"
+                ["version"] = typeof(McpOcrEndpoints).Assembly.GetName().Version?.ToString(3) ?? "1.1.0"
             });
         }
 
@@ -143,7 +143,7 @@ internal static class McpOcrEndpoints
                     ["serverInfo"] = new Dictionary<string, object?>
                     {
                         ["name"] = "iOCR",
-                        ["version"] = typeof(McpOcrEndpoints).Assembly.GetName().Version?.ToString(3) ?? "1.0.3"
+                        ["version"] = typeof(McpOcrEndpoints).Assembly.GetName().Version?.ToString(3) ?? "1.1.0"
                     },
                     ["instructions"] =
                         "Use the ocr_image tool to extract text and bounding boxes from images with the local RapidOCR engine. " +
@@ -299,8 +299,8 @@ internal static class McpOcrEndpoints
                     ["model"] = new Dictionary<string, object?>
                     {
                         ["type"] = "string",
-                        ["enum"] = new[] { "small", "mobile" },
-                        ["description"] = "OCR model profile: small (PP-OCRv6, default) or mobile (PP-OCRv5)."
+                        ["enum"] = new[] { "mobile", "small", "medium", "server" },
+                        ["description"] = "OCR model profile: mobile (PP-OCRv5 mobile, bundled), small (PP-OCRv6 small, downloadable), medium (PP-OCRv6 medium, downloadable), or server (PP-OCRv5 server, downloadable)."
                     },
                     ["language"] = new Dictionary<string, object?>
                     {

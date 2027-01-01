@@ -18,25 +18,12 @@ internal static class RapidOcr
 {
     public const string AutoLanguageTag = OcrLanguageService.AutoLanguageTag;
 
-    private const string ClsModelFile = "ch_ppocr_mobile_v2.0_cls_mobile.onnx";
-    private const string ModelFolderName = "ocr";
-
-    private sealed record ModelFiles(string Det, string Rec, string Dict);
-
-    private static readonly ModelFiles SmallModelFiles = new(
-        "PP-OCRv6_det_small.onnx",
-        "PP-OCRv6_rec_small.onnx",
-        "ppocrv6_dict.txt");
-
-    private static readonly ModelFiles MobileModelFiles = new(
-        "ch_PP-OCRv5_det_mobile.onnx",
-        "ch_PP-OCRv5_rec_mobile.onnx",
-        "ppocrv5_dict.txt");
-
-    private static ModelFiles ResolveModelFiles(string? modelSize) =>
-        OcrEngineService.NormalizeOcrModelSize(modelSize) == OcrEngineService.OcrModelMobile
-            ? MobileModelFiles
-            : SmallModelFiles;
+    /// <summary>Removes a cached engine so a freshly downloaded model package is picked up.</summary>
+    internal static void EvictModel(string? modelSize)
+    {
+        string normalized = OcrEngineService.NormalizeOcrModelSize(modelSize);
+        RapidOcrEngine.RemoveByKey(normalized);
+    }
 
     private const int DetLimitSideLen = 736;
     private const float DetThresh = 0.3f;
@@ -1329,6 +1316,23 @@ internal static class RapidOcr
             }
         }
 
+        internal static void RemoveByKey(string modelSize)
+        {
+            if (!Engines.TryGetValue(modelSize, out var lazy) || !lazy.IsValueCreated)
+                return;
+            try
+            {
+                // Evict only when idle; an active recognition will be handled by the idle timer.
+                if (!lazy.Value.TryEvict(Environment.TickCount64, 0))
+                    return;
+            }
+            catch
+            {
+                return;
+            }
+            RemoveEngineEntry(modelSize, lazy);
+        }
+
         internal static int EvictIdleEngines(long nowMs, long idleTimeoutMs)
         {
             int removed = 0;
@@ -1410,11 +1414,11 @@ internal static class RapidOcr
         private RapidOcrEngine(string modelSize)
         {
             _modelSize = modelSize;
-            ModelFiles files = ResolveModelFiles(modelSize);
+            ModelProfile files = ModelCatalog.Get(modelSize);
             string modelDirectory = ResolveModelDirectory(files);
             _detPath = RequireModelFile(modelDirectory, files.Det);
             _recPath = RequireModelFile(modelDirectory, files.Rec);
-            _clsPath = RequireModelFile(modelDirectory, ClsModelFile);
+            _clsPath = RequireModelFile(modelDirectory, files.Cls);
             _dictPath = RequireModelFile(modelDirectory, files.Dict);
 
             bool disableDirectMl = string.Equals(
@@ -1587,41 +1591,8 @@ internal static class RapidOcr
             return result;
         }
 
-        private static string ResolveModelDirectory(ModelFiles files)
-        {
-            string? envDir = Environment.GetEnvironmentVariable("IRECORD_OCR_MODEL_DIR");
-            if (!string.IsNullOrWhiteSpace(envDir) && Directory.Exists(envDir))
-                return Path.GetFullPath(envDir);
-
-            string baseDir = AppContext.BaseDirectory;
-            var candidates = new List<string>();
-            void AddModelRoot(string rootDir)
-            {
-                // Current packages keep model files directly under models\; accept the
-                // legacy models\ocr layout as well for old packages and repository builds.
-                candidates.Add(Path.Combine(rootDir, "models"));
-                candidates.Add(Path.Combine(rootDir, "models", ModelFolderName));
-            }
-
-            AddModelRoot(baseDir);
-            AddModelRoot(Environment.CurrentDirectory);
-            var dir = new DirectoryInfo(baseDir);
-            for (int i = 0; i < 10 && dir != null; i++)
-            {
-                AddModelRoot(dir.FullName);
-                dir = dir.Parent;
-            }
-
-            foreach (string candidate in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                if (File.Exists(Path.Combine(candidate, files.Det)) &&
-                    File.Exists(Path.Combine(candidate, files.Rec)) &&
-                    File.Exists(Path.Combine(candidate, ClsModelFile)))
-                    return Path.GetFullPath(candidate);
-            }
-
-            return Path.GetFullPath(candidates[0]);
-        }
+        private static string ResolveModelDirectory(ModelProfile profile) =>
+            ModelCatalog.FindInstalledDirectory(profile) ?? ModelCatalog.InstallDirectory;
 
         private static string RequireModelFile(string directory, string fileName)
         {

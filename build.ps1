@@ -1,7 +1,9 @@
 param(
     [string]$Runtime = "win-x64",
     [string]$Configuration = "Release",
-    [string]$Output = ""
+    [string]$Output = "",
+    [ValidateSet("mobile", "small", "none")]
+    [string]$ModelProfile = "mobile"
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,6 +28,7 @@ dotnet publish .\iOCR.csproj `
     --self-contained false `
     -p:Platform=$platform `
     -p:PlatformTarget=$platform `
+    -p:OcrModelProfile=$ModelProfile `
     -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true `
     -p:DebugType=None `

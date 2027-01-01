@@ -68,9 +68,10 @@ public static class SettingsStore
 
     public static void Normalize(AppSettings settings)
     {
-        settings.OcrModelSize = OcrEngineService.NormalizeOcrModelSize(settings.OcrModelSize);
+        settings.OcrModelSize = ModelCatalog.Normalize(settings.OcrModelSize);
         settings.OcrModelCacheMinutes =
             OcrEngineService.NormalizeOcrModelCacheMinutes(settings.OcrModelCacheMinutes);
+        settings.DownloadProxy = (settings.DownloadProxy ?? string.Empty).Trim();
         settings.OpenAi ??= new ServiceEndpointSettings();
         settings.Mcp ??= new ServiceEndpointSettings();
         NormalizeEndpoint(settings.OpenAi, "127.0.0.1", 5180);
