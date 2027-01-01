@@ -33,7 +33,7 @@ internal static class McpOcrEndpoints
                 ["status"] = "ok",
                 ["service"] = serviceName,
                 ["name"] = "iOCR",
-                ["version"] = typeof(McpOcrEndpoints).Assembly.GetName().Version?.ToString(3) ?? "1.0.2"
+                ["version"] = typeof(McpOcrEndpoints).Assembly.GetName().Version?.ToString(3) ?? "1.0.3"
             });
         }
 
@@ -143,10 +143,12 @@ internal static class McpOcrEndpoints
                     ["serverInfo"] = new Dictionary<string, object?>
                     {
                         ["name"] = "iOCR",
-                        ["version"] = typeof(McpOcrEndpoints).Assembly.GetName().Version?.ToString(3) ?? "1.0.2"
+                        ["version"] = typeof(McpOcrEndpoints).Assembly.GetName().Version?.ToString(3) ?? "1.0.3"
                     },
                     ["instructions"] =
-                        "Use the ocr_image tool to extract text and bounding boxes from images with the local RapidOCR engine."
+                        "Use the ocr_image tool to extract text and bounding boxes from images with the local RapidOCR engine. " +
+                        "The tool returns VLM-style JSON {\"lines\":[{\"text\":\"...\",\"box\":[left,top,right,bottom]}]} " +
+                        "with 0-1000 normalized integer coordinates (relative to image width/height, top-left origin)."
                 });
             }
             case "ping":
@@ -187,8 +189,11 @@ internal static class McpOcrEndpoints
 
             string? model = GetString(arguments, "model");
             string? language = GetString(arguments, "language");
+            string? format = GetString(arguments, "format");
             var result = await OcrRequestProcessor.RecognizeAsync(bitmap, model, language, cancellationToken)
                 .ConfigureAwait(false);
+            bool vlmJson = !string.Equals(format, "text", StringComparison.OrdinalIgnoreCase);
+            var vlmLines = OcrVlmFormat.BuildLines([result]);
             var structured = new Dictionary<string, object?>
             {
                 ["engineId"] = result.EngineId,
@@ -198,6 +203,7 @@ internal static class McpOcrEndpoints
                 ["height"] = result.Height,
                 ["text"] = result.Text,
                 ["lines"] = result.Lines,
+                ["vlm"] = new Dictionary<string, object?> { ["lines"] = vlmLines },
                 ["timings"] = result.Timings
             };
             return ResultResponse(id, new Dictionary<string, object?>
@@ -207,7 +213,9 @@ internal static class McpOcrEndpoints
                     new Dictionary<string, object?>
                     {
                         ["type"] = "text",
-                        ["text"] = result.Text ?? string.Empty
+                        ["text"] = vlmJson
+                            ? OcrVlmFormat.ToJson([result])
+                            : result.Text ?? string.Empty
                     }
                 },
                 ["structuredContent"] = structured,
@@ -264,7 +272,10 @@ internal static class McpOcrEndpoints
             ["name"] = ToolName,
             ["description"] =
                 "Recognize text and line/word bounding boxes in an image using the local RapidOCR engine. " +
-                "Provide one of image (base64 or data URL), image_path (local file path), or image_url (HTTP(S) URL).",
+                "Provide one of image (base64 or data URL), image_path (local file path), or image_url (HTTP(S) URL). " +
+                "By default content[0].text is VLM-style JSON {\"lines\":[{\"text\":\"...\",\"box\":[left,top,right,bottom]}]} " +
+                "with 0-1000 normalized integer coordinates relative to image width/height (top-left origin); " +
+                "structuredContent additionally carries original pixel boxes and the same VLM lines under vlm.",
             ["inputSchema"] = new Dictionary<string, object?>
             {
                 ["type"] = "object",
@@ -295,6 +306,13 @@ internal static class McpOcrEndpoints
                     {
                         ["type"] = "string",
                         ["description"] = "Optional language tag such as zh-Hans, en-US, ja-JP, or auto."
+                    },
+                    ["format"] = new Dictionary<string, object?>
+                    {
+                        ["type"] = "string",
+                        ["enum"] = new[] { "vlm-json", "text" },
+                        ["description"] =
+                            "Output format for content[0].text. vlm-json (default): JSON with lines and 0-1000 normalized [left,top,right,bottom] boxes; text: plain recognized text."
                     }
                 },
                 ["additionalProperties"] = false

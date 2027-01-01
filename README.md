@@ -26,7 +26,7 @@ iOCR 是一个本地 OCR 服务程序，OCR 引擎从 [iRecord](https://github.c
   - OpenAPI：`http://127.0.0.1:5180`
   - MCP：`http://127.0.0.1:5181`
 - 设置保存在 `%APPDATA%\iOCR\settings.json`（包含 `StartWithSystem`、`AutoStartServices`、`AutoUpdate`、`OpenAi.ApiKey` 与 `Mcp.ApiKey`；旧版配置文件缺少密钥时，首次加载会自动生成并写回），日志保存在 `%LOCALAPPDATA%\iOCR\logs\`。
-- 兼容透明背景铺白、超长图片自动分块、行/词坐标框、DirectML 不可用时自动回退 CPU；可通过环境变量 `IRECORD_OCR_DISABLE_DML=1` 强制 CPU、`IRECORD_OCR_MODEL_DIR` 指定自定义模型目录。
+- 兼容透明背景铺白、超长图片自动分块、行/词坐标框、VLM 约定 JSON（0–1000 归一化 `[left, top, right, bottom]` 坐标，OpenAI 兼容与 MCP 接口均支持）、DirectML 不可用时自动回退 CPU；可通过环境变量 `IRECORD_OCR_DISABLE_DML=1` 强制 CPU、`IRECORD_OCR_MODEL_DIR` 指定自定义模型目录。
 
 > 服务使用 API Key 认证（详见下文）。绑定 `127.0.0.1` / `::1` 仅本机可访问；绑定 `0.0.0.0` / `::` 或局域网 IP 会暴露给其他设备，请妥善保管 API Key，并自行通过防火墙或网络隔离保护。
 
@@ -53,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Runtime win-x64
 powershell -ExecutionPolicy Bypass -File .\release.ps1 -Runtime win-x64
 ```
 
-当前 `1.0.2` 版本会生成 `publish\iOCR-v1.0.2-win-x64.zip`。脚本会先调用 `build.ps1` 重新发布，校验 `iOCR.exe`、依赖 DLL、`README.md` 和 `models\` 后打包，并输出压缩包大小与 SHA256。
+当前 `1.0.3` 版本会生成 `publish\iOCR-v1.0.3-win-x64.zip`。脚本会先调用 `build.ps1` 重新发布，校验 `iOCR.exe`、依赖 DLL、`README.md` 和 `models\` 后打包，并输出压缩包大小与 SHA256。
 
 ## 设置界面
 
@@ -74,17 +74,17 @@ powershell -ExecutionPolicy Bypass -File .\release.ps1 -Runtime win-x64
 
 ## 系统托盘
 
-- 设置窗口不在任务栏显示；关闭后隐藏在托盘，只保留一个图标；托盘右键菜单使用更大字号（12pt）和更宽的菜单项（200×40）。
+- 设置窗口不在任务栏显示；关闭后隐藏在托盘，只保留一个图标；托盘右键菜单采用 WPF-UI Fluent 风格（圆角、阴影、弹出动画与 Fluent 图标），与主窗口视觉一致。
 - 任一服务（OpenAI 兼容 API 或 MCP）正在运行时，托盘图标右下角显示绿色小圆点；两个服务都关闭后恢复普通图标。
 - 左键单击托盘图标打开设置窗口；右键菜单包含「设置」「关于」「退出」。
-- 「关于」对话框显示图标、版本（`1.0.2`）、功能说明、官方网站 `https://github.com/linimbus/iOCR` 以及「一键打开官方网站」按钮（点击网址文本同样可打开）；「退出」会停止所有服务并释放托盘图标。
+- 「关于」对话框显示图标、版本（`1.0.3`）、功能说明、官方网站 `https://github.com/linimbus/iOCR` 以及「一键打开官方网站」按钮（点击网址文本同样可打开）；「退出」会停止所有服务并释放托盘图标。
 
 ## 启动与自动更新
 
 - **自动启动服务**：默认开启。每次程序启动并显示设置窗口后，自动使用已保存配置启动 OpenAI 兼容 API 与 MCP 服务（未保存的临时修改不会影响自动启动，因为启动时只读取已保存配置）。关闭该选项并保存后，下次启动程序时两个服务保持停止状态，需手动点击「启动服务」。
 - **随系统启动**：开启并保存后，在当前用户注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 写入 `iOCR` = `"<当前 iOCR.exe 完整路径>"`；关闭并保存后删除该值。程序每次启动也会按已保存的开关同步该项。
 - **自动更新**：默认开启。程序启动后约 3 秒检查一次 `https://api.github.com/repos/linimbus/iOCR/releases/latest`，之后每 24 小时检查一次；关闭自动更新并保存后停止后台检查。
-- **检查更新**：「检查更新」按钮可手动触发同一流程：比较最新 release 版本与当前程序版本（`1.0.2`）→ 在发布资源中选择 `iOCR-v<版本>-win-x64.zip`（x86 系统为 `win-x86`）→ 询问用户 → 下载并校验大小与 SHA256（GitHub 资源提供 `digest` 时）→ 解压校验 `iOCR.exe` 与 `models\` → 用户确认后启动隐藏的 PowerShell 更新脚本并退出当前进程，脚本等待进程结束后把解压文件复制到安装目录并自动启动新版。
+- **检查更新**：「检查更新」按钮可手动触发同一流程：比较最新 release 版本与当前程序版本（`1.0.3`）→ 在发布资源中选择 `iOCR-v<版本>-win-x64.zip`（x86 系统为 `win-x86`）→ 询问用户 → 下载并校验大小与 SHA256（GitHub 资源提供 `digest` 时）→ 解压校验 `iOCR.exe` 与 `models\` → 用户确认后启动隐藏的 PowerShell 更新脚本并退出当前进程，脚本等待进程结束后把解压文件复制到安装目录并自动启动新版。
 - 官方发布包由 `release.ps1` 生成，资产名需为 `iOCR-v<版本>-win-x64.zip`（或 `win-x86`），并附加到 GitHub Releases；当前仓库地址：<https://github.com/linimbus/iOCR>。若仓库尚无 Release，检查更新会提示失败/未找到更新包。
 - 更新包下载到系统临时目录 `%TEMP%\iOCR\updates\v<版本>\`；更新失败时会在同目录写入 `apply-update.log` 便于排查。
 
@@ -124,7 +124,7 @@ Authorization: Bearer sk-iocr-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ### `GET /health`
 
 ```json
-{"status":"ok","service":"openapi","name":"iOCR","version":"1.0.2"}
+{"status":"ok","service":"openapi","name":"iOCR","version":"1.0.3"}
 ```
 
 ### `GET /v1/models`
@@ -144,6 +144,14 @@ Authorization: Bearer sk-iocr-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ### `POST /v1/chat/completions`
 
 兼容 OpenAI Chat Completions：支持 `messages` 中 `content` 数组里的 `image_url`（data URL / Base64 / HTTP(S) 图片 URL），每次可包含 1–16 张图片；`model` 填 `rapidocr-small` 或 `rapidocr-mobile`（其他名称使用设置中的默认模型）。不支持流式输出，返回普通 JSON。
+
+**VLM 约定 JSON 输出**：当请求 prompt 中出现 `json` / `box` / `bbox` / `coordinate` / `坐标` / `归一化` / `vlm` 等格式要求，或 `response_format.type` 为 `json_object` / `json_schema` 时，`choices[0].message.content` 只返回如下 JSON（多张图片的行会合并到同一个 `lines` 数组中）：
+
+```json
+{"lines":[{"text":"Hello","box":[100,200,300,250]},{"text":"World","box":[100,400,500,460]}]}
+```
+
+其中 `box` 为 `[left, top, right, bottom]` 四个 **0–1000 归一化整数**，相对原图宽高、左上角为原点（例如 `[100,200,300,250]` 表示左侧 10%、顶部 20% 到 30% 宽、25% 高）。未要求 JSON 时保持返回纯文本，兼容旧客户端。
 
 示例（iRecord 外部 OCR 引擎发出的请求格式）：
 
@@ -240,8 +248,17 @@ MCP 客户端配置示例（自定义请求头；与设置界面「一键复制�
 | `image_url` | HTTP(S) 图片 URL 或 data URL |
 | `model` | 可选：`small`（默认）或 `mobile` |
 | `language` | 可选：语言标签，如 `zh-Hans`、`en-US`、`ja-JP` 或 `auto` |
+| `format` | 可选：`vlm-json`（默认）或 `text`。`vlm-json` 时 `content[0].text` 只返回下述 VLM 约定 JSON；`text` 时返回纯文本 |
 
-响应示例（`structuredContent` 包含完整文本、行/词坐标框与阶段耗时）：
+**VLM 约定 JSON 输出**（`content[0].text` 默认格式）：
+
+```json
+{"lines":[{"text":"Hello","box":[100,200,300,250]},{"text":"World","box":[100,400,500,460]}]}
+```
+
+`box` 为 `[left, top, right, bottom]`，0–1000 归一化整数，相对原图宽高、左上角为原点。`structuredContent.vlm` 同时提供同一份归一化 `lines` 结构，原有 `lines` 字段仍保留像素级坐标框。
+
+响应示例（`structuredContent` 包含完整文本、行/词像素坐标框、VLM 归一化坐标与阶段耗时）：
 
 ```json
 {
@@ -249,7 +266,7 @@ MCP 客户端配置示例（自定义请求头；与设置界面「一键复制�
   "id": 3,
   "result": {
     "content": [
-      {"type": "text", "text": "HELLO iOCR 2026"}
+      {"type": "text", "text": "{\"lines\":[{\"text\":\"HELLO iOCR 2026\",\"box\":[42,300,754,656]}]}"}
     ],
     "structuredContent": {
       "engineId": "builtin-rapidocr",
@@ -265,6 +282,11 @@ MCP 客户端配置示例（自定义请求头；与设置界面「一键复制�
           "words": []
         }
       ],
+      "vlm": {
+        "lines": [
+          {"text": "HELLO iOCR 2026", "box": [42, 300, 754, 656]}
+        ]
+      },
       "timings": {"totalMs": 1200.0, "tiles": 1}
     },
     "isError": false

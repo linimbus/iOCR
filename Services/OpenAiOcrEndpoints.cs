@@ -30,7 +30,7 @@ internal static class OpenAiOcrEndpoints
                 ["status"] = "ok",
                 ["service"] = serviceName,
                 ["name"] = "iOCR",
-                ["version"] = typeof(OpenAiOcrEndpoints).Assembly.GetName().Version?.ToString(3) ?? "1.0.2"
+                ["version"] = typeof(OpenAiOcrEndpoints).Assembly.GetName().Version?.ToString(3) ?? "1.0.3"
             });
         }
 
@@ -140,9 +140,10 @@ internal static class OpenAiOcrEndpoints
                 return Error(400, "At most 16 images are allowed per request.", "invalid_request_error");
 
             string? requestedLanguage = ExtractLanguageHint(promptText);
+            bool wantsVlmJson = OcrVlmFormat.WantsVlmJson(promptText) || WantsJsonResponseFormat(root);
             try
             {
-                var texts = new List<string>(imageUrls.Count);
+                var results = new List<OcrDetailedResult>(imageUrls.Count);
                 foreach (string url in imageUrls)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -151,10 +152,12 @@ internal static class OpenAiOcrEndpoints
                     var result = await OcrRequestProcessor
                         .RecognizeAsync(bitmap, model, requestedLanguage, cancellationToken)
                         .ConfigureAwait(false);
-                    texts.Add(result.Text ?? string.Empty);
+                    results.Add(result);
                 }
 
-                string output = string.Join("\n\n", texts);
+                string output = wantsVlmJson
+                    ? OcrVlmFormat.ToJson(results)
+                    : string.Join("\n\n", results.Select(r => r.Text ?? string.Empty));
                 var response = new Dictionary<string, object?>
                 {
                     ["id"] = "chatcmpl-" + Guid.NewGuid().ToString("N"),
@@ -193,6 +196,14 @@ internal static class OpenAiOcrEndpoints
                 return Error(500, ex.Message, "server_error");
             }
         }
+    }
+
+    private static bool WantsJsonResponseFormat(JsonElement root)
+    {
+        if (!root.TryGetProperty("response_format", out var format) || format.ValueKind != JsonValueKind.Object)
+            return false;
+        string? type = ReadString(format, "type");
+        return type is "json_object" or "json_schema";
     }
 
     private static string? ReadImageUrl(JsonElement part)
